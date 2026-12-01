@@ -914,15 +914,16 @@ is_managed_command() {
         | grep -qE "^(${WRAPPER_MARK}|# kali-clean managed \.py entry point|# made by add-py-names\.sh)\$"
 }
 
-# wrap NAME INTERPRETER TARGET — ~/.local/bin/NAME runs TARGET (with INTERPRETER, if given).
-# Never replaces your own files and never hides a command the system already has.
+# wrap NAME INTERPRETER TARGET [--over-system] — ~/.local/bin/NAME runs TARGET (with
+# INTERPRETER, if given). Never replaces your own files and never hides a command the
+# system already has, unless --over-system (only for a system command that is broken).
 wrap() {
     local name=$1 interp=$2 target=$3 dest existing
     dest="$LOCAL_BIN/$name"
     [[ -n "$name" && "$name" != */* ]] || return 1
     [[ -e "$target" ]] || return 1
     existing="$(PATH="$SYSTEM_PATH" command -v -- "$name" 2>/dev/null || true)"
-    if [[ -n "$existing" && "$existing" != "$dest" ]]; then
+    if [[ -n "$existing" && "$existing" != "$dest" && "${4:-}" != --over-system ]]; then
         return 0
     fi
     if [[ -e "$dest" || -L "$dest" ]]; then
@@ -1201,6 +1202,67 @@ install_pkinittools() {
     ok 'PKINITtools: gettgtpkinit.py, getnthash.py, gets4uticket.py'
 }
 
+# Kali's evil-winrm-py runs on Kali's python3-pypsrp, but it replaces pypsrp's HTTP
+# transport with its own and is only made for pypsrp 0.8.1 (upstream pins it). Since
+# pypsrp 0.9.0, WSMan passes send() a retries_on_read_timeout argument that this
+# transport does not take, so every connection died with a TypeError. When that is
+# the case here, evil-winrm-py (and ewp) run Kali's own code with pypsrp 0.8.1 from a
+# small venv that still sees Kali's other Python packages (Kerberos included). Once
+# Kali's package works again, the wrappers and the venv are removed.
+EWP_CHECK='
+import inspect, sys
+try:
+    import pypsrp.wsman as wsman
+    from evil_winrm_py.pypsrp_ewp.wsman import _TransportHTTPEWP
+except Exception:
+    sys.exit(2)
+takes = inspect.signature(_TransportHTTPEWP.send).parameters
+fits = "retries_on_read_timeout" in takes or any(p.kind is p.VAR_KEYWORD for p in takes.values())
+sys.exit(0 if fits or "retries_on_read_timeout" not in inspect.getsource(wsman.WSMan.invoke) else 1)
+'
+
+install_evil_winrm_py_fix() {
+    local venv="$TOOLS/venvs/evil-winrm-py" name cmd status=0 out
+    PATH="$SYSTEM_PATH" python3 -c "$EWP_CHECK" >/dev/null 2>&1 || status=$?
+    if ((status != 1)); then
+        # Works as installed (or is not installed): no wrapper in front of it.
+        for name in evil-winrm-py ewp; do
+            if [[ -f "$LOCAL_BIN/$name" ]] && is_managed_command "$LOCAL_BIN/$name" \
+                    && grep -qF -- "$venv/" "$LOCAL_BIN/$name"; then
+                rm -f -- "$LOCAL_BIN/$name"
+            fi
+        done
+        rm -rf -- "$venv"
+        return 0
+    fi
+    if ! python3 -c 'import ensurepip, venv' >/dev/null 2>&1; then
+        warn 'evil-winrm-py: broken by Kali'"'"'s pypsrp and python3-venv is missing to fix it; use evil-winrm meanwhile'
+        return 0
+    fi
+    if ! "$venv/bin/python" -c "$EWP_CHECK" >/dev/null 2>&1; then
+        info 'evil-winrm-py: Kali'"'"'s pypsrp is too new for it; adding pypsrp 0.8.1 for it alone...'
+        rm -rf -- "$venv"
+        PATH="$SYSTEM_PATH" python3 -m venv --system-site-packages "$venv"
+        if ! timeout 600 "$venv/bin/pip" install -q --disable-pip-version-check 'pypsrp==0.8.1' >/dev/null 2>&1 \
+                || ! "$venv/bin/python" -c "$EWP_CHECK" >/dev/null 2>&1; then
+            rm -rf -- "$venv"
+            warn 'evil-winrm-py: could not set up pypsrp 0.8.1 for it; use evil-winrm meanwhile'
+            return 0
+        fi
+    fi
+    for name in evil-winrm-py ewp; do
+        cmd="$(PATH="$SYSTEM_PATH" command -v -- "$name" 2>/dev/null || true)"
+        [[ -n "$cmd" ]] && wrap "$name" "$venv/bin/python" "$cmd" --over-system
+    done
+    # Same path as a real connection; a closed local port must end in a network error.
+    out="$(timeout 60 "$LOCAL_BIN/evil-winrm-py" -i 127.0.0.1 --port 9 -u kali-clean -p check 2>&1 || true)"
+    if grep -q 'TypeError' <<< "$out"; then
+        warn 'evil-winrm-py: still failing after the pypsrp 0.8.1 fix; use evil-winrm meanwhile'
+    else
+        ok 'evil-winrm-py: runs with its own pypsrp 0.8.1 (Kali'"'"'s is too new for it)'
+    fi
+}
+
 install_pipx_tools() {
     have pipx || { warn 'pipx is not installed (see the APT notes); pipx tools skipped'; return 0; }
     info 'Installing Python tools with pipx (isolated, in your home)...'
@@ -1352,6 +1414,7 @@ install_tools() {
     optional 'Impacket names' install_impacket_names
     optional 'GitHub tools' install_git_tools
     optional 'PKINITtools' install_pkinittools
+    optional 'evil-winrm-py' install_evil_winrm_py_fix
     optional 'pipx tools' install_pipx_tools
     optional 'Release binaries' install_release_binaries
     optional 'bloodhound-cli' install_bloodhound_cli
