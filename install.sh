@@ -540,7 +540,7 @@ tmux_config_ok() {
 check_configs() {
     local dir=$1 f
     for f in "$dir"/.config/i3/scripts/*.sh "$dir/.fehbg" "$dir/.config/kali-clean/bloodhound-cli.sh" \
-             "$dir/.config/kali-clean/clocksync.sh"; do
+             "$dir/.config/kali-clean/clocksync.sh" "$dir/.config/kali-clean/evil-winrm-py.sh"; do
         bash -n "$f" || die "Syntax error in $f"
     done
     sh -n "$dir/.config/kali-clean/clip-in.sh" || die "Syntax error in $dir/.config/kali-clean/clip-in.sh"
@@ -598,13 +598,14 @@ install_dotfiles() {
 
     # kali-clean helpers; session.env (your persisted variables) is kept.
     mkdir -p -- "$HOME/.config/kali-clean"
-    for name in env-sync.py env-sync.zsh kcinfo.py clip-in.sh clipcheck.py bloodhound-cli.sh clocksync.sh; do
+    for name in env-sync.py env-sync.zsh kcinfo.py clip-in.sh clipcheck.py bloodhound-cli.sh clocksync.sh evil-winrm-py.sh; do
         backup_path "$HOME/.config/kali-clean/$name"
         install -m 0644 -- "$SCRIPT_DIR/.config/kali-clean/$name" "$HOME/.config/kali-clean/$name"
     done
     chmod 0755 "$HOME/.config/kali-clean/env-sync.py" "$HOME/.config/kali-clean/kcinfo.py" \
         "$HOME/.config/kali-clean/clip-in.sh" "$HOME/.config/kali-clean/clipcheck.py" \
-        "$HOME/.config/kali-clean/bloodhound-cli.sh" "$HOME/.config/kali-clean/clocksync.sh"
+        "$HOME/.config/kali-clean/bloodhound-cli.sh" "$HOME/.config/kali-clean/clocksync.sh" \
+        "$HOME/.config/kali-clean/evil-winrm-py.sh"
     # clocksync DC_IP: the clock stays on the DC's time for Kerberos (clocksync off undoes it).
     wrap clocksync bash "$HOME/.config/kali-clean/clocksync.sh" || true
     # Leftovers of the old theme switcher.
@@ -1202,64 +1203,24 @@ install_pkinittools() {
     ok 'PKINITtools: gettgtpkinit.py, getnthash.py, gets4uticket.py'
 }
 
-# Kali's evil-winrm-py runs on Kali's python3-pypsrp, but it replaces pypsrp's HTTP
-# transport with its own and is only made for pypsrp 0.8.1 (upstream pins it). Since
-# pypsrp 0.9.0, WSMan passes send() a retries_on_read_timeout argument that this
-# transport does not take, so every connection died with a TypeError. When that is
-# the case here, evil-winrm-py (and ewp) run Kali's own code with pypsrp 0.8.1 from a
-# small venv that still sees Kali's other Python packages (Kerberos included). Once
-# Kali's package works again, the wrappers and the venv are removed.
-EWP_CHECK='
-import inspect, sys
-try:
-    import pypsrp.wsman as wsman
-    from evil_winrm_py.pypsrp_ewp.wsman import _TransportHTTPEWP
-except Exception:
-    sys.exit(2)
-takes = inspect.signature(_TransportHTTPEWP.send).parameters
-fits = "retries_on_read_timeout" in takes or any(p.kind is p.VAR_KEYWORD for p in takes.values())
-sys.exit(0 if fits or "retries_on_read_timeout" not in inspect.getsource(wsman.WSMan.invoke) else 1)
-'
-
+# evil-winrm-py and ewp always go through ~/.config/kali-clean/evil-winrm-py.sh: Kali's
+# package needs pypsrp 0.8.1 and Kali's python3-pypsrp is newer (TypeError on every
+# connection). The launcher runs Kali's code with pypsrp 0.8.1 from a small venv,
+# building it on first use, or Kali's copy directly once that works again.
 install_evil_winrm_py_fix() {
-    local venv="$TOOLS/venvs/evil-winrm-py" name cmd status=0 out
-    PATH="$SYSTEM_PATH" python3 -c "$EWP_CHECK" >/dev/null 2>&1 || status=$?
-    if ((status != 1)); then
-        # Works as installed (or is not installed): no wrapper in front of it.
-        for name in evil-winrm-py ewp; do
-            if [[ -f "$LOCAL_BIN/$name" ]] && is_managed_command "$LOCAL_BIN/$name" \
-                    && grep -qF -- "$venv/" "$LOCAL_BIN/$name"; then
-                rm -f -- "$LOCAL_BIN/$name"
-            fi
-        done
-        rm -rf -- "$venv"
-        return 0
-    fi
-    if ! python3 -c 'import ensurepip, venv' >/dev/null 2>&1; then
-        warn 'evil-winrm-py: broken by Kali'"'"'s pypsrp and python3-venv is missing to fix it; use evil-winrm meanwhile'
-        return 0
-    fi
-    if ! "$venv/bin/python" -c "$EWP_CHECK" >/dev/null 2>&1; then
-        info 'evil-winrm-py: Kali'"'"'s pypsrp is too new for it; adding pypsrp 0.8.1 for it alone...'
-        rm -rf -- "$venv"
-        PATH="$SYSTEM_PATH" python3 -m venv --system-site-packages "$venv"
-        if ! timeout 600 "$venv/bin/pip" install -q --disable-pip-version-check 'pypsrp==0.8.1' >/dev/null 2>&1 \
-                || ! "$venv/bin/python" -c "$EWP_CHECK" >/dev/null 2>&1; then
-            rm -rf -- "$venv"
-            warn 'evil-winrm-py: could not set up pypsrp 0.8.1 for it; use evil-winrm meanwhile'
-            return 0
-        fi
-    fi
+    local name cmd launcher="$HOME/.config/kali-clean/evil-winrm-py.sh" out
+    [[ -x "$launcher" ]] || return 0
     for name in evil-winrm-py ewp; do
         cmd="$(PATH="$SYSTEM_PATH" command -v -- "$name" 2>/dev/null || true)"
-        [[ -n "$cmd" ]] && wrap "$name" "$venv/bin/python" "$cmd" --over-system
+        [[ -n "$cmd" ]] && wrap "$name" bash "$launcher" --over-system
     done
-    # Same path as a real connection; a closed local port must end in a network error.
-    out="$(timeout 60 "$LOCAL_BIN/evil-winrm-py" -i 127.0.0.1 --port 9 -u kali-clean -p check 2>&1 || true)"
-    if grep -q 'TypeError' <<< "$out"; then
-        warn 'evil-winrm-py: still failing after the pypsrp 0.8.1 fix; use evil-winrm meanwhile'
+    [[ -x "$LOCAL_BIN/evil-winrm-py" ]] || return 0
+    # Builds the venv now if needed; a closed local port must end in a network error.
+    out="$(timeout 300 "$LOCAL_BIN/evil-winrm-py" -i 127.0.0.1 --port 9 -u kali-clean -p check 2>&1 || true)"
+    if grep -qE 'TypeError|could not set up|needs python3-venv' <<< "$out"; then
+        warn 'evil-winrm-py: still broken (see: evil-winrm-py -i 127.0.0.1); use evil-winrm meanwhile'
     else
-        ok 'evil-winrm-py: runs with its own pypsrp 0.8.1 (Kali'"'"'s is too new for it)'
+        ok 'evil-winrm-py: works (pypsrp 0.8.1 for it alone while Kali'"'"'s is too new)'
     fi
 }
 
