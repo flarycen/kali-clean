@@ -29,8 +29,24 @@ put() {     # put SELECTION: prints the tool that worked, or FAILED
     echo FAILED; return 1
 }
 
+# VMware's user agent carries copies to the host; i3 starts it at login. If it is
+# not running (it crashed, or VMware Tools came after login), start it now.
+agent() {   # prints running, started or none
+    dmi=${KC_DMI_DIR:-/sys/class/dmi/id}
+    if ! grep -qi vmware "$dmi/sys_vendor" "$dmi/product_name" 2>/dev/null ||
+        ! command -v vmware-user-suid-wrapper >/dev/null 2>&1; then
+        echo none; return 0
+    fi
+    if pgrep -u "$(id -u)" -f 'vmtoolsd -n vmusr' >/dev/null 2>&1; then
+        echo running; return 0
+    fi
+    setsid vmware-user-suid-wrapper </dev/null >/dev/null 2>&1 &
+    echo started
+}
+
 clip=$(put clipboard)
 prim=$(put primary)
+vmusr=$(agent)
 
 case ${XDG_STATE_HOME:-} in
     /*) log_dir=$XDG_STATE_HOME/kali-clean ;;
@@ -41,7 +57,7 @@ if mkdir -p "$log_dir" 2>/dev/null; then
     if [ -f "$log" ] && [ "$(wc -c < "$log")" -gt 32768 ]; then
         tail -n 100 "$log" > "$log.tmp" && mv -f "$log.tmp" "$log"
     fi
-    printf '%s %s bytes clipboard=%s primary=%s display=%s\n' "$(date '+%F %T')" \
-        "${#data}" "$clip" "$prim" "${DISPLAY:-unset}" >> "$log" 2>/dev/null
+    printf '%s %s bytes clipboard=%s primary=%s display=%s vmware-agent=%s\n' "$(date '+%F %T')" \
+        "${#data}" "$clip" "$prim" "${DISPLAY:-unset}" "$vmusr" >> "$log" 2>/dev/null
 fi
 [ "$clip" != FAILED ] || [ "$prim" != FAILED ]

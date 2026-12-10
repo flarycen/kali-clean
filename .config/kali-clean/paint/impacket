@@ -3,9 +3,6 @@
 regexp=^Impacket v\S+ - Copyright.*$
 colours=dark
 -
-regexp=^\[\*\]
-colours=blue
--
 regexp=^\[\+\]
 colours=bold green
 -

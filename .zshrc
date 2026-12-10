@@ -122,35 +122,32 @@ fi
 
 (( $+commands[zoxide] )) && eval "$(zoxide init zsh)"
 
-# Typed text in the normal weight; pasted text is not marked.
-zle_highlight=(default:none paste:none region:standout isearch:underline special:standout suffix:bold)
+# Typed text is white and bold. A command that exists, and a file or folder that
+# exists, is underlined: no underline means a typo. Pasted text is not marked.
+zle_highlight=(default:bold paste:none region:standout isearch:underline special:standout suffix:bold)
 
-# Commands green as you type them (sudo underlined), unknown ones red, and a file or
-# folder that exists underlined. Loaded after every widget above so it sees them all;
-# autosuggestions come last, as on Kali.
+# The underlining comes from zsh-syntax-highlighting, without its colours. Loaded after
+# every widget above so it sees them all; autosuggestions come last, as on Kali.
 if [[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
     source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
-    ZSH_HIGHLIGHT_HIGHLIGHTERS=(main brackets)
+    ZSH_HIGHLIGHT_HIGHLIGHTERS=(main)
     typeset -gA ZSH_HIGHLIGHT_STYLES
-    ZSH_HIGHLIGHT_STYLES[default]=none
-    ZSH_HIGHLIGHT_STYLES[unknown-token]=fg=red
-    ZSH_HIGHLIGHT_STYLES[command]=fg=green
-    ZSH_HIGHLIGHT_STYLES[hashed-command]=fg=green
-    ZSH_HIGHLIGHT_STYLES[builtin]=fg=green
-    ZSH_HIGHLIGHT_STYLES[function]=fg=green
-    ZSH_HIGHLIGHT_STYLES[alias]=fg=green
-    ZSH_HIGHLIGHT_STYLES[precommand]=fg=green,underline
-    ZSH_HIGHLIGHT_STYLES[reserved-word]=fg=yellow
-    ZSH_HIGHLIGHT_STYLES[commandseparator]=none
-    ZSH_HIGHLIGHT_STYLES[path]=underline
-    ZSH_HIGHLIGHT_STYLES[path_prefix]=none
-    ZSH_HIGHLIGHT_STYLES[globbing]=fg=blue
-    ZSH_HIGHLIGHT_STYLES[single-quoted-argument]=fg=yellow
-    ZSH_HIGHLIGHT_STYLES[double-quoted-argument]=fg=yellow
-    ZSH_HIGHLIGHT_STYLES[dollar-quoted-argument]=fg=yellow
-    ZSH_HIGHLIGHT_STYLES[redirection]=fg=yellow
+    for _kc_style in default unknown-token reserved-word suffix-alias global-alias \
+            commandseparator path_prefix globbing history-expansion command-substitution \
+            command-substitution-delimiter process-substitution process-substitution-delimiter \
+            back-quoted-argument back-quoted-argument-delimiter single-hyphen-option \
+            double-hyphen-option single-quoted-argument double-quoted-argument \
+            dollar-quoted-argument rc-quote dollar-double-quoted-argument \
+            back-double-quoted-argument back-dollar-quoted-argument assign redirection \
+            named-fd numeric-fd arithmetic-expansion; do
+        ZSH_HIGHLIGHT_STYLES[$_kc_style]=bold
+    done
+    for _kc_style in command hashed-command builtin function alias precommand arg0 \
+            autodirectory path; do
+        ZSH_HIGHLIGHT_STYLES[$_kc_style]=bold,underline
+    done
     ZSH_HIGHLIGHT_STYLES[comment]=fg=8
-    ZSH_HIGHLIGHT_STYLES[arg0]=fg=green
+    unset _kc_style
 fi
 
 if [[ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]]; then

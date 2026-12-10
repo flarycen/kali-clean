@@ -15,7 +15,7 @@ regexp=^; Transfer failed\.|communications error.*$|connection refused.*$|timed 
 colours=red
 -
 regexp=^(\S+)\s+\d+\s+IN\s+(\S+)\s
-colours=unchanged,bold white,cyan
+colours=unchanged,bold white,unchanged
 -
 regexp=\sIN\s+(?:A|AAAA)\s+(\S+)$
 colours=green

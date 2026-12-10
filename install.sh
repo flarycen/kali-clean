@@ -468,6 +468,23 @@ install_packages() {
     apt_health
 }
 
+# VMware's user agent carries copies (tmux, Firefox, ...) to the host; i3 starts it at
+# login. On a VMware desktop where it is not running yet, it starts now, so copying to
+# the host works without logging out first.
+start_vmware_agent() {
+    is_vmware || return 0
+    [[ -n "${DISPLAY:-}" ]] || return 0
+    have vmware-user-suid-wrapper || return 0
+    if pgrep -u "$(id -u)" -f 'vmtoolsd -n vmusr' >/dev/null 2>&1; then
+        return 0
+    fi
+    if setsid -f vmware-user-suid-wrapper </dev/null >/dev/null 2>&1; then
+        ok 'VMware clipboard agent started: copies reach the host'
+    else
+        warn 'Could not start the VMware clipboard agent; it starts at your next login'
+    fi
+}
+
 # hashcat needs an OpenCL runtime, and a VM has no GPU it can use, so it cracks on
 # the CPU: through PoCL, or through Mesa's rusticl on a Kali snapshot without PoCL
 # (.zshrc then sets RUSTICL_ENABLE=llvmpipe, without which rusticl shows no device).
@@ -1837,6 +1854,7 @@ main() {
     apply_wallpaper
     optional 'tmux plugins' install_tmux_plugins
     reload_running_tmux
+    optional 'VMware clipboard' start_vmware_agent
     configure_login_shell
     optional 'Firefox' install_firefox
     install_tools

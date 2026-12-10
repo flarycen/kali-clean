@@ -37,7 +37,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\vmware-hotkey-guar
 | `Mod+Shift+Q` | close window |
 | `Mod+1` … `Mod+0` | workspaces |
 
-tmux keeps every stock `Ctrl-b` binding and adds `prefix + P` (log the pane to `~/logs/tmux`) and `prefix + Ctrl-s` / `prefix + Ctrl-r` (save / restore sessions). Copying reaches the host clipboard.
+tmux keeps every stock `Ctrl-b` binding and adds `prefix + P` (log the pane to `~/logs/tmux`) and `prefix + Ctrl-s` / `prefix + Ctrl-r` (save / restore sessions). Selecting text with the mouse copies it, straight to the host clipboard too; in copy mode `Enter` or `y` does the same.
 
 | Command | |
 | --- | --- |
@@ -49,7 +49,7 @@ Tools are in `~/tools` (index in `~/tools/README.txt`), wordlists in `~/wordlist
 
 ## Look
 
-Near-black, JetBrains Mono, square 1px borders and a white border on the focused window. The prompt is just the folder you are in and a dot (red after a failed command); commands turn green as you type them and files that exist are underlined. nmap, dig and Impacket output is coloured on what matters: open ports, hosts, hashes, passwords. In tmux the focused pane stays black and the others step back a shade. The top bar shows CPU, RAM, disk, VPN IP, target and time, and the desktop follows the VMware window size.
+Near-black, JetBrains Mono, square 1px borders and a white border on the focused window. The prompt is just the folder you are in and a dot (red after a failed command). Typed text is white and bold, and a command or file that exists is underlined, so a typo shows before you press Enter. nmap, dig and Impacket output is coloured on what matters: open ports, hosts, hashes, passwords. In tmux the focused pane stays black and the others step back a shade. The top bar shows CPU, RAM, disk, VPN IP, target and time, and the desktop follows the VMware window size.
 
 ![Desktop](desktop.png)
 ![tmux](tmux.png)
