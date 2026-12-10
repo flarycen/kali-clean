@@ -72,7 +72,7 @@ def _valid_target(value: str) -> bool:
         ipaddress.ip_address(value)
         return True
     except ValueError:
-        # Accept host names too (export ip=dc01.inlanefreight.local).
+        # Accept host names too (export ip=dc01.corp.local).
         return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", value))
 
 

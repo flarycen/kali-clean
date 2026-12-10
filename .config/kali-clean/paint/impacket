@@ -1,0 +1,34 @@
+# kali-clean: Impacket colours for grcat. Markers, loot (hashes, cleartext passwords)
+# and account names stand out; everything else stays as Impacket prints it.
+regexp=^Impacket v\S+ - Copyright.*$
+colours=dark
+-
+regexp=^\[\*\]
+colours=blue
+-
+regexp=^\[\+\]
+colours=bold green
+-
+regexp=^\[-\]
+colours=red
+-
+regexp=^\[!\]
+colours=yellow
+-
+regexp=^(\S+?):(\d+):([0-9a-fA-F]{32}):([0-9a-fA-F]{32}):::
+colours=unchanged,bold white,dark,dark,yellow
+-
+regexp=^(\S+?):((?:aes(?:128|256)-cts-hmac-sha1-96|des-cbc-md5|rc4_hmac)):([0-9a-fA-F]+)$
+colours=unchanged,unchanged,dark,dark
+-
+regexp=^(\S+?):(CLEARTEXT):(.*)$
+colours=unchanged,bold white,dark,bold green
+-
+regexp=\$krb5(?:tgs|asrep)\$\S+|\$DCC2\$\S+
+colours=yellow
+-
+regexp=^(\d+): (.+) \((SidType\w+)\)$
+colours=unchanged,dark,bold white,dark
+-
+regexp=\((SidTypeUser)\)$
+colours=unchanged,green

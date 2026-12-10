@@ -1,0 +1,24 @@
+# kali-clean: dig colours for grcat. Records and the answer status; comments dim.
+regexp=^;.*$
+colours=dark
+-
+regexp=^;; (ANSWER|AUTHORITY|ADDITIONAL) SECTION:
+colours=bold
+-
+regexp=status: (NOERROR)
+colours=unchanged,green
+-
+regexp=status: (NXDOMAIN|SERVFAIL|REFUSED|FORMERR|NOTIMP|NOTAUTH)
+colours=unchanged,red
+-
+regexp=^; Transfer failed\.|communications error.*$|connection refused.*$|timed out.*$|no servers could be reached
+colours=red
+-
+regexp=^(\S+)\s+\d+\s+IN\s+(\S+)\s
+colours=unchanged,bold white,cyan
+-
+regexp=\sIN\s+(?:A|AAAA)\s+(\S+)$
+colours=green
+-
+regexp=\sIN\s+(?:SRV\s+\d+\s+\d+\s+\d+|NS|CNAME|PTR|MX\s+\d+)\s+(\S+)$
+colours=unchanged,bold white

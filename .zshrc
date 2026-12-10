@@ -1,6 +1,6 @@
 # kali-clean — zsh
-# Two-line prompt: execution timestamp, VPN IP and path. Everything you type is
-# bold white so commands stand out in screenshots. No framework required.
+# Prompt: the current folder and a dot, then your command, highlighted as you type.
+# No framework required.
 
 # ------------------------------------------------------------------ PATH / env
 export PIPX_HOME="${PIPX_HOME:-$HOME/.local/share/pipx}"
@@ -44,6 +44,7 @@ fi
 [[ -o interactive ]] || return 0
 
 # ------------------------------------------------------------------ history
+zmodload zsh/datetime 2>/dev/null
 HISTFILE="$HOME/.zsh_history"
 HISTSIZE=100000
 SAVEHIST=100000
@@ -107,11 +108,6 @@ zle -N _kc_sudo_toggle
 bindkey '\e\e' _kc_sudo_toggle
 
 # ------------------------------------------------------------------ plugins
-if [[ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]]; then
-    source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
-    ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
-fi
-
 export FZF_DEFAULT_OPTS="--height=40% --layout=reverse \
 --color=bg:#060606,bg+:#1f1f1f,fg:#a1a1aa,fg+:#ffffff,hl:#ffffff,hl+:#ffffff \
 --color=info:#71717a,prompt:#ffffff,pointer:#ffffff,marker:#ffffff,spinner:#71717a,header:#71717a,border:#1f1f1f"
@@ -126,55 +122,53 @@ fi
 
 (( $+commands[zoxide] )) && eval "$(zoxide init zsh)"
 
-# Everything typed on the command line is bold (bold renders as pure white).
-# Pasted text is not highlighted, so pasted commands look the same in screenshots.
-zle_highlight=(default:bold paste:none region:standout isearch:underline special:standout suffix:bold)
+# Typed text in the normal weight; pasted text is not marked.
+zle_highlight=(default:none paste:none region:standout isearch:underline special:standout suffix:bold)
+
+# Commands green as you type them (sudo underlined), unknown ones red, and a file or
+# folder that exists underlined. Loaded after every widget above so it sees them all;
+# autosuggestions come last, as on Kali.
+if [[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
+    source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+    ZSH_HIGHLIGHT_HIGHLIGHTERS=(main brackets)
+    typeset -gA ZSH_HIGHLIGHT_STYLES
+    ZSH_HIGHLIGHT_STYLES[default]=none
+    ZSH_HIGHLIGHT_STYLES[unknown-token]=fg=red
+    ZSH_HIGHLIGHT_STYLES[command]=fg=green
+    ZSH_HIGHLIGHT_STYLES[hashed-command]=fg=green
+    ZSH_HIGHLIGHT_STYLES[builtin]=fg=green
+    ZSH_HIGHLIGHT_STYLES[function]=fg=green
+    ZSH_HIGHLIGHT_STYLES[alias]=fg=green
+    ZSH_HIGHLIGHT_STYLES[precommand]=fg=green,underline
+    ZSH_HIGHLIGHT_STYLES[reserved-word]=fg=yellow
+    ZSH_HIGHLIGHT_STYLES[commandseparator]=none
+    ZSH_HIGHLIGHT_STYLES[path]=underline
+    ZSH_HIGHLIGHT_STYLES[path_prefix]=none
+    ZSH_HIGHLIGHT_STYLES[globbing]=fg=blue
+    ZSH_HIGHLIGHT_STYLES[single-quoted-argument]=fg=yellow
+    ZSH_HIGHLIGHT_STYLES[double-quoted-argument]=fg=yellow
+    ZSH_HIGHLIGHT_STYLES[dollar-quoted-argument]=fg=yellow
+    ZSH_HIGHLIGHT_STYLES[redirection]=fg=yellow
+    ZSH_HIGHLIGHT_STYLES[comment]=fg=8
+    ZSH_HIGHLIGHT_STYLES[arg0]=fg=green
+fi
+
+if [[ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]]; then
+    source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+    ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
+fi
 
 # ------------------------------------------------------------------ prompt
-# ┌─[2026-11-25 14:32:07]─[10.10.14.5]─[~/htb/machines]
-# └─$ nmap -sCV 10.10.11.23
-# The timestamp is refreshed when you press Enter, so it records when the
-# command actually ran, not when the prompt was drawn.
-_kc_vpn_ip() {
-    # Same preference as the bars: tun, then wg, tap, ppp, vpn, tailscale.
-    local line iface addr p best='' rank best_rank=99
-    local -a fields prefixes=(tun wg tap ppp vpn tailscale)
-    for line in ${(f)"$(command ip -4 -o addr show 2>/dev/null)"}; do
-        fields=(${=line})
-        iface=$fields[2]
-        addr=${fields[4]%%/*}
-        [[ -n $addr && $addr != 127.* ]] || continue
-        rank=0
-        for p in $prefixes; do
-            (( ++rank ))
-            [[ $iface == ${p}* ]] && break
-        done
-        [[ $iface == ${prefixes[$rank]}* ]] || continue
-        if (( rank < best_rank )); then
-            best=$addr
-            best_rank=$rank
-        fi
-    done
-    REPLY=$best
-}
-
+# recon ● sudo nmap 10.0.20.10 -p- -sVC
+# Just the folder you are in and a dot; the dot turns red when the last command failed.
 _kc_prompt_precmd() {
-    local ec=$?
-    _kc_vpn_ip
-    local top='%F{8}┌─[%f%F{15}%D{%Y-%m-%d %H:%M:%S}%f%F{8}]'
-    [[ -n $REPLY ]] && top+="─[%f%F{15}${REPLY}%f%F{8}]"
-    top+='─[%f%B%F{15}%~%f%b%F{8}]'
-    (( ec )) && top+="─[%f%F{9}✗ ${ec}%f%F{8}]"
-    PROMPT="${top}%f"$'\n''%F{8}└─%f%B%(!.%F{9}#.%F{15}$)%f%b '
+    local ec=$? dot='%F{15}●%f'
+    (( ec )) && dot='%F{9}●%f'
+    PROMPT="%B%F{15}%1~%f%b %(!.%F{9}#%f.${dot}) "
     RPROMPT=''
 }
 
-_kc_prompt_line_finish() {
-    zle reset-prompt
-}
-
-autoload -Uz add-zsh-hook add-zle-hook-widget
-add-zle-hook-widget line-finish _kc_prompt_line_finish
+autoload -Uz add-zsh-hook
 
 # ------------------------------------------------------------------ Mod+Enter cwd
 # i3's Mod+Enter reads this per-window cache to open a terminal in the same dir.
@@ -191,8 +185,45 @@ _kc_track_terminal_cwd() {
 add-zsh-hook chpwd _kc_track_terminal_cwd
 add-zsh-hook precmd _kc_track_terminal_cwd
 
+# ------------------------------------------------------------------ clear reverse history
+# `clear reverse history` wipes the history Ctrl+R searches (the arrow keys and fzf use
+# it too): the history file, this shell, and every other open shell at its next
+# prompt. Plain `clear` still clears the screen.
+_KC_HIST_MARK="${XDG_CACHE_HOME:-$HOME/.cache}/kali-clean/history-cleared"
+_kc_hist_token=''
+[[ -r $_KC_HIST_MARK ]] && _kc_hist_token="$(<$_KC_HIST_MARK)"
+
+_kc_forget_history() {
+    local size=$HISTSIZE
+    HISTSIZE=0          # empties the list this shell holds in memory
+    HISTSIZE=$size
+}
+
+# Another shell cleared the history since this one last looked: forget it here too.
+_kc_hist_sync() {
+    local token=''
+    [[ -r $_KC_HIST_MARK ]] && token="$(<$_KC_HIST_MARK)"
+    [[ $token == "$_kc_hist_token" ]] && return 0
+    _kc_hist_token=$token
+    _kc_forget_history
+}
+add-zsh-hook precmd _kc_hist_sync
+
+clear() {
+    if [[ $# -eq 2 && $1 == reverse && $2 == history ]]; then
+        [[ -n $HISTFILE ]] && : >| "$HISTFILE"
+        _kc_forget_history
+        mkdir -p -- "${_KC_HIST_MARK:h}"
+        _kc_hist_token="$EPOCHSECONDS.$$.$RANDOM"
+        print -r -- "$_kc_hist_token" >| "$_KC_HIST_MARK"
+        print -r -- 'history cleared: Ctrl+R, the arrow keys and every open shell start empty'
+        return 0
+    fi
+    command clear "$@"
+}
+
 # ------------------------------------------------------------------ persistent vars
-# `export ip=10.10.11.23` is shared with every zsh/tmux shell until unset.
+# `export ip=10.0.20.10` is shared with every zsh/tmux shell until unset.
 # Helpers: persistedenv, persistenv NAME [VALUE], unpersistenv NAME.
 [[ -r "$HOME/.config/kali-clean/env-sync.zsh" ]] && source "$HOME/.config/kali-clean/env-sync.zsh"
 
@@ -223,7 +254,7 @@ target() {
         export ip="$1"
         print -r -- "ip=$ip"
     else
-        print -r -- "${ip:-no target set (target 10.10.11.23)}"
+        print -r -- "${ip:-no target set (target 10.0.20.10)}"
     fi
 }
 
@@ -288,6 +319,11 @@ hashcat() {
 # sudo: also find kali-clean's ~/.local/bin commands (sudo ntlmrelayx.py, sudo smbserver.py).
 sudo() {
     local resolved
+    # sudo nmap ... gets nmap's colours too (see "coloured output").
+    if [[ ${1-} == nmap ]] && (( $+functions[nmap] )); then
+        _kc_paint "$_KC_PAINT/nmap" command sudo stdbuf -oL nmap "${@:2}"
+        return
+    fi
     if (( $# )) && [[ $1 != -* ]]; then
         resolved="$(whence -p -- "$1" 2>/dev/null)"
         if [[ -n $resolved && $resolved == "$HOME"/* ]]; then
@@ -297,6 +333,41 @@ sudo() {
     fi
     command sudo "$@"
 }
+
+# ------------------------------------------------------------------ coloured output
+# nmap, dig and Impacket's one-shot tools get colour on the parts that matter: hosts,
+# open/filtered/closed ports, findings, hashes, cleartext passwords, [+] [-] [*]. The
+# rules are in ~/.config/kali-clean/paint. Only when the output goes to the terminal:
+# piped or redirected output is untouched, the exit code is the tool's own, and
+# interactive tools (psexec, wmiexec, smbclient, mssqlclient, ntlmrelayx) are never
+# wrapped. `command nmap ...` runs a tool without the colours.
+_KC_PAINT="$HOME/.config/kali-clean/paint"
+_kc_paint() {   # _kc_paint RULES COMMAND [ARGS...]
+    local rules=$1
+    shift
+    if [[ ! -t 1 || ! -r $rules ]] || (( ! $+commands[grcat] )); then
+        "$@"
+        return
+    fi
+    # The colouriser ignores Ctrl+C, so the tool decides how to stop and nothing is lost.
+    PYTHONUNBUFFERED=1 "$@" | ( trap '' INT; PYTHONIOENCODING=utf-8:surrogateescape exec grcat "$rules" )
+    return $pipestatus[1]
+}
+if (( $+commands[grcat] )); then
+    (( $+commands[nmap] )) && nmap() { _kc_paint "$_KC_PAINT/nmap" command stdbuf -oL nmap "$@" }
+    (( $+commands[dig] )) && dig() { _kc_paint "$_KC_PAINT/dig" command dig "$@" }
+    () {
+        local tool name
+        for tool in GetUserSPNs GetNPUsers secretsdump lookupsid getTGT getST findDelegation \
+                    GetADUsers GetADComputers dacledit owneredit rbcd addcomputer changepasswd \
+                    ticketer samrdump; do
+            for name in $tool $tool.py ${tool:l} impacket-$tool; do
+                (( $+commands[$name] )) || continue
+                functions[$name]="_kc_paint \"\$_KC_PAINT/impacket\" command $name \"\$@\""
+            done
+        done
+    }
+fi
 
 # serve [DIR] [PORT]  HTTP server + ready-to-paste download commands for the VPN IP.
 serve() {
@@ -315,7 +386,7 @@ serve() {
 
 # addhost IP NAME...  append to /etc/hosts (asks for sudo), skips duplicates.
 addhost() {
-    (( $# >= 2 )) || { print -u2 'usage: addhost 10.10.11.23 dc01.corp.local corp.local'; return 2; }
+    (( $# >= 2 )) || { print -u2 'usage: addhost 10.0.20.10 dc01.corp.local corp.local'; return 2; }
     local line="$*"
     if grep -qxF -- "$line" /etc/hosts; then
         print -r -- "already present: $line"

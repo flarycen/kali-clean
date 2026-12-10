@@ -1,0 +1,56 @@
+# kali-clean: nmap colours for grcat. Only what matters gets colour: the host, open
+# ports (green), filtered (yellow), closed (red), findings in script output; the
+# rest stays as nmap prints it. Later rules win where they overlap.
+regexp=^(Starting Nmap|Nmap done:|Read data files from:|Service detection performed|OS detection performed|Not shown:|All \d+ scanned ports|PORT\s+STATE\s+SERVICE).*$
+colours=dark
+-
+regexp=^Nmap scan report for (\S+)(?: \(([^)]+)\))?
+colours=unchanged,bold white,bold white
+-
+regexp=^Host is (up)
+colours=unchanged,green
+-
+regexp=^Note: Host seems down.*$|\(0 hosts up\)
+colours=red
+-
+regexp=^(\d+)/(tcp|udp|sctp)\s+(open)\s+(\S+)
+colours=unchanged,bold white,dark,bold green,cyan
+-
+regexp=^(\d+)/(tcp|udp|sctp)\s+(open\|filtered|filtered|unfiltered)\s+(\S+)
+colours=unchanged,bold white,dark,yellow,cyan
+-
+regexp=^(\d+)/(tcp|udp|sctp)\s+(closed\|filtered|closed)\s+(\S+)
+colours=unchanged,dark,dark,red,dark
+-
+regexp=^Discovered open port (\S+)
+colours=unchanged,bold green
+-
+regexp=^\|_?
+colours=dark
+-
+regexp=(?:Target_Name|NetBIOS_Domain_Name|NetBIOS_Computer_Name|DNS_Domain_Name|DNS_Computer_Name|DNS_Tree_Name|Computer name|Domain name|Forest name|FQDN|NetBIOS computer name|Workgroup): (\S.*)$
+colours=unchanged,bold white
+-
+regexp=commonName=([^/,\s]+)|\(Domain: ([^,)]+?)0?\.?,
+colours=unchanged,bold white,bold white
+-
+regexp=^Service Info: Host: ([^;]+)
+colours=unchanged,bold white
+-
+regexp=^(OS details|Running|Aggressive OS guesses|OS CPE): 
+colours=bold
+-
+regexp=Message signing enabled but not required|message_signing: disabled
+colours=bold yellow
+-
+regexp=Anonymous FTP login allowed|Anonymous access: READ|Anonymous access: READ/WRITE
+colours=bold green
+-
+regexp=\bVULNERABLE\b|LIKELY VULNERABLE
+colours=bold red
+-
+regexp=^Warning: .*$|^WARNING: .*$
+colours=yellow
+-
+regexp=^Failed to resolve .*$
+colours=red

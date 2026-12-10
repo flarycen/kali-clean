@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# kali-clean — Kali i3 workstation for HTB / CPTS-style labs and exams.
-# Inspired by xct/kali-clean and Pebl3/kali-clean.
+# kali-clean — a simple, out-of-the-box i3 build for Kali with the tooling for
+# Active Directory, Windows and Linux work. Inspired by xct and Pebl3.
 #
 # Run as your normal user (never root):   ./install.sh
 #
@@ -15,7 +15,8 @@
 #     and replaced dotfiles are backed up.
 #   * Only the desktop basics are mandatory. Every tool is best-effort: a
 #     missing package or a failed download is reported, never fatal.
-#   * Safe to re-run: existing tools are kept, missing ones are added.
+#   * Safe to re-run: missing tools are added, and the ones in ~/tools (git
+#     clones, GitHub releases, pipx) are brought up to date.
 
 set -Eeuo pipefail
 IFS=$'\n\t'
@@ -58,54 +59,44 @@ readonly -a PYTHON_TOOLING_PACKAGES=( python3-venv pipx )
 readonly -a DESKTOP_PACKAGES=(
     papirus-icon-theme flameshot thunar lxpolkit network-manager-gnome unclutter
     xsel pulseaudio-utils playerctl brightnessctl gnome-themes-extra librsvg2-common
-    zsh-autosuggestions fzf zoxide bat fd-find ripgrep eza btop htop neovim tree
-    pv ncdu shellcheck ansifilter python-is-python3 zip 7zip p7zip-full xxd
-    openvpn wireguard-tools network-manager-openvpn network-manager-openvpn-gnome
-    bind9-dnsutils whois traceroute net-tools tcpdump faketime ntpsec-ntpdate
-    ruby
+    zsh-autosuggestions zsh-syntax-highlighting fzf zoxide bat fd-find ripgrep eza btop
+    htop neovim tree pv ncdu shellcheck ansifilter python-is-python3 zip 7zip p7zip-full
+    xxd openvpn wireguard-tools network-manager-openvpn network-manager-openvpn-gnome
+    bind9-dnsutils whois traceroute net-tools tcpdump faketime ntpsec-ntpdate ruby grc
 )
 
-# Kali's own default toolset first; it covers most of what the list below names.
+# Kali's own default toolset first; it covers much of what the list below names.
 readonly -a KALI_META_PACKAGES=( kali-linux-default )
 
-# HTB / CPTS toolset (best-effort; anything not in your Kali snapshot is reported).
+# The toolset for Active Directory, Windows and Linux targets (best-effort; anything
+# not in your Kali snapshot is reported). Listed even when kali-linux-default has it,
+# so each one is still tried on its own if the metapackage cannot be installed.
 readonly -a SECURITY_PACKAGES=(
-    # scanning / footprinting / services
-    nmap masscan rustscan naabu autorecon nbtscan ike-scan
-    dnsrecon dnsenum fierce sublist3r amass subfinder assetfinder findomain dnsx httpx-toolkit
-    whatweb wafw00f nikto eyewitness gowitness nuclei theharvester recon-ng finalrecon
-    smtp-user-enum ismtp swaks snmp onesixtyone braa snmpcheck ssh-audit sslscan testssl.sh
-    ftp lftp tftp-hpa telnet finger rusers rwho rsh-client nfs-common cifs-utils
-    smbclient samba-common-bin smbmap enum4linux enum4linux-ng polenum ridenum
-    ldap-utils ldeep python3-ldapdomaindump krb5-user kerberoast ipmitool
-    redis-tools default-mysql-client postgresql-client sqlite3 sqsh freetds-bin
-    odat oscanner tnscmd10g rdesktop freerdp3-x11 freerdp-x11
+    # scanning / services
+    nmap rustscan nbtscan dnsrecon dnsenum whatweb wafw00f nikto
+    smtp-user-enum swaks snmp onesixtyone ssh-audit sslscan
+    ftp lftp tftp-hpa telnet nfs-common cifs-utils
+    smbclient samba-common-bin smbmap enum4linux enum4linux-ng polenum
+    ldap-utils ldeep python3-ldapdomaindump krb5-user ipmitool
+    redis-tools default-mysql-client postgresql-client sqlite3 sqsh freerdp3-x11 freerdp-x11
     # web
-    burpsuite zaproxy ffuf gobuster feroxbuster dirsearch dirb wfuzz sqlmap commix
-    xsstrike sstimap wpscan joomscan cmseek arjun katana hakrawler gospider getallurls
-    waybackpy phpggc webshells laudanum weevely cewl davtest cadaver
+    burpsuite ffuf gobuster feroxbuster sqlmap wpscan cewl webshells laudanum
     # passwords
-    hashcat hashcat-utils john hashid hash-identifier name-that-hash hydra medusa patator
-    crowbar ncrack legba brutespray cupp crunch rsmangler maskprocessor princeprocessor
-    wordlists seclists payloadsallthethings bopscrk linkedin2username gpp-decrypt
-    lapsdumper dploot hekatomb trufflehog gitleaks creddump7 samdump2 pdfcrack fcrackzip
+    hashcat hashcat-utils john hashid name-that-hash hydra medusa cupp crunch
+    wordlists seclists payloadsallthethings gpp-decrypt
     # active directory / windows
-    impacket-scripts python3-impacket netexec crackmapexec evil-winrm evil-winrm-py
-    certipy-ad certi coercer bloodhound bloodhound-ce-python bloodhound.py bloodyad
-    krbrelayx mitm6 responder snaffler-ng sprayhound mssqlpwner
+    impacket-scripts python3-impacket netexec evil-winrm evil-winrm-py certipy-ad
+    bloodhound-ce-python bloodyad coercer krbrelayx mitm6 responder dploot python3-pypykatz
     sharphound rubeus mimikatz powersploit nishang powercat windows-binaries
-    windows-privesc-check ncat-w32
-    # python modules used by the git-based tools in ~/tools
+    # python modules used by the tools in ~/tools (python3-gssapi: Kerberos for evil-winrm-py)
     python3-ldap3 python3-ldap python3-pyasn1 python3-rich python3-pycryptodome
-    python3-dnspython python3-six
+    python3-dnspython python3-six python3-gssapi
     # shells / pivoting / file transfer
-    netcat-traditional ncat socat rlwrap penelope hoaxshell sshpass proxychains4 sshuttle
+    netcat-traditional ncat socat rlwrap penelope sshpass proxychains4 sshuttle
     chisel chisel-common-binaries ligolo-ng ligolo-ng-common-binaries
-    dnscat2 iodine ptunnel goshs wsgidav python3-pyftpdlib
+    goshs wsgidav python3-pyftpdlib
     # privesc / exploits / misc
-    peass pspy linux-exploit-suggester unix-privesc-check
-    metasploit-framework exploitdb libimage-exiftool-perl steghide binwalk
-    wireshark tshark powershell
+    peass pspy metasploit-framework exploitdb libimage-exiftool-perl wireshark tshark
 )
 
 # ============================================================== output helpers
@@ -471,7 +462,7 @@ install_packages() {
         apt_install_set 'VMware integration' open-vm-tools-desktop
     fi
     apt_install_set 'Kali default toolset' "${KALI_META_PACKAGES[@]}"
-    apt_install_set 'HTB/CPTS toolset' "${SECURITY_PACKAGES[@]}"
+    apt_install_set 'Toolset' "${SECURITY_PACKAGES[@]}"
     install_hashcat_runtime
     install_docker_packages
     apt_health
@@ -544,6 +535,12 @@ check_configs() {
         bash -n "$f" || die "Syntax error in $f"
     done
     sh -n "$dir/.config/kali-clean/clip-in.sh" || die "Syntax error in $dir/.config/kali-clean/clip-in.sh"
+    # Colour rules for nmap, dig and Impacket (grcat rejects a bad rule at once).
+    if have grcat; then
+        for f in "$dir"/.config/kali-clean/paint/*; do
+            printf 'kali-clean\n' | grcat "$f" >/dev/null 2>&1 || die "grcat rejected $f"
+        done
+    fi
     if have zsh; then
         zsh -n "$dir/.zshrc" || die "zsh rejected $dir/.zshrc"
         zsh -n "$dir/.config/kali-clean/env-sync.zsh" || die "zsh rejected $dir/.config/kali-clean/env-sync.zsh"
@@ -608,6 +605,16 @@ install_dotfiles() {
         "$HOME/.config/kali-clean/evil-winrm-py.sh"
     # clocksync DC_IP: the clock stays on the DC's time for Kerberos (clocksync off undoes it).
     wrap clocksync bash "$HOME/.config/kali-clean/clocksync.sh" || true
+    # Colour rules for nmap, dig and Impacket output (used by .zshrc through grcat).
+    mkdir -p -- "$HOME/.config/kali-clean/paint"
+    for src in "$SCRIPT_DIR"/.config/kali-clean/paint/*; do
+        install -m 0644 -- "$src" "$HOME/.config/kali-clean/paint/${src##*/}"
+    done
+    # ffuf has colours of its own, off by default: on, unless you have an ffufrc already.
+    if [[ ! -e "$HOME/.config/ffuf/ffufrc" ]]; then
+        mkdir -p -- "$HOME/.config/ffuf"
+        printf '# kali-clean: ffuf defaults (yours to change)\n[general]\n    colors = true\n' > "$HOME/.config/ffuf/ffufrc"
+    fi
     # Leftovers of the old theme switcher.
     for name in themes current theme apply-theme.sh theme-menu.sh; do
         dst="$HOME/.config/kali-clean/$name"
@@ -887,9 +894,25 @@ install_firefox() {
 }
 
 # ============================================================== tool helpers
+# git_get DEST URL [PATH...] — shallow clone, or fast-forward an existing clone to
+# upstream (a clone with changes of yours that the update would touch stays as it is).
+# With PATHs only those files are checked out, and a sparse clone fetches nothing else;
+# a full clone made by an earlier version is replaced by that unless it holds changes.
 git_get() {
     local dest=$1 url=$2
+    shift 2
+    if (($#)) && [[ -d "$dest/.git" && "$(git -C "$dest" config --bool core.sparseCheckout 2>/dev/null || true)" != true ]]; then
+        if ! is_own_clone "$dest" "$url"; then
+            warn "${dest/#"$HOME"/\~} holds changes of yours; left as it is (not updated)"
+            return 0
+        fi
+        info "${dest/#"$HOME"/\~}: keeping only the files in use..."
+        rm -rf -- "$dest"
+    fi
     if [[ -d "$dest/.git" ]]; then
+        if (($#)); then
+            git -C "$dest" sparse-checkout set --no-cone "$@" >/dev/null 2>&1 || true
+        fi
         GIT_TERMINAL_PROMPT=0 timeout 300 git -C "$dest" pull -q --ff-only >/dev/null 2>&1 || true
         return 0
     fi
@@ -898,7 +921,24 @@ git_get() {
         return 0
     fi
     mkdir -p -- "$(dirname -- "$dest")"
-    GIT_TERMINAL_PROMPT=0 timeout 900 git clone -q --depth 1 -- "$url" "$dest"
+    if (($# == 0)); then
+        GIT_TERMINAL_PROMPT=0 timeout 900 git clone -q --depth 1 -- "$url" "$dest"
+        return
+    fi
+    if GIT_TERMINAL_PROMPT=0 timeout 900 git clone -q --depth 1 --filter=blob:none --sparse -- "$url" "$dest" \
+            && git -C "$dest" sparse-checkout set --no-cone "$@" >/dev/null 2>&1; then
+        return 0
+    fi
+    rm -rf -- "$dest"
+    return 1
+}
+
+# is_own_clone DIR URL — DIR is a clone of URL with nothing of yours in it.
+is_own_clone() {
+    local dir=$1 url=$2
+    [[ -d "$dir/.git" ]] || return 1
+    [[ "$(git -C "$dir" remote get-url origin 2>/dev/null || true)" == "$url" ]] || return 1
+    [[ -z "$(git -C "$dir" status --porcelain 2>/dev/null || printf 'unknown')" ]]
 }
 
 # A file in ~/.local/bin that kali-clean created earlier and may replace.
@@ -970,65 +1010,236 @@ safe_link() {
     ln -s -- "$target" "$link"
 }
 
+# gh_release OWNER/REPO REGEX DEST_DIR — the assets of the latest release whose names
+# match REGEX. A newer release is downloaded on the next run, and files of the previous
+# release that it no longer has are removed (only those).
 gh_release() {
-    # gh_release OWNER/REPO REGEX DEST_DIR — download matching assets of the latest release.
-    local repo=$1 regex=$2 dest=$3 json name url digest tmp actual got=0
-    local -a auth=()
+    local repo=$1 regex=$2 dest=$3 json tag name url digest state tmp actual f
+    local -i i absent=0 failed=0
+    local -a auth=() names=() urls=() digests=()
+    local -A latest=()
     [[ -n "${GITHUB_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
     json="$(curl -fsSL --retry 3 --connect-timeout 20 -H 'Accept: application/vnd.github+json' "${auth[@]}" \
         "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null)" || {
         warn "GitHub: no release info for $repo (offline or rate-limited; set GITHUB_TOKEN and re-run)"
         return 0
     }
-    mkdir -p -- "$dest"
+    tag="$(jq -r '.tag_name // ""' <<< "$json" 2>/dev/null || true)"
     while IFS=$'\t' read -r name url digest; do
-        [[ -n "$name" && -n "$url" ]] || continue
-        if [[ -s "$dest/$name" ]]; then
-            got=1
+        [[ -n "$name" && -n "$url" && "$name" != */* ]] || continue
+        names+=("$name"); urls+=("$url"); digests+=("$digest")
+    done < <(jq -r --arg re "$regex" \
+        '.assets[]? | select(.name | test($re)) | [.name, .browser_download_url, (.digest // "")] | @tsv' \
+        <<< "$json" 2>/dev/null || true)
+    if ((${#names[@]} == 0)); then
+        warn "GitHub: no asset of $repo matched /$regex/"
+        return 0
+    fi
+    mkdir -p -- "$dest" "$STATE_DIR/releases"
+    state="$STATE_DIR/releases/$(printf '%s %s' "$repo" "$dest" | md5sum | cut -c1-16)"
+    for name in "${names[@]}"; do
+        [[ -s "$dest/$name" ]] || absent=1
+    done
+    if ((absent == 0)) && [[ -f "$state" && "$(head -n 1 -- "$state")" == "$tag" ]]; then
+        return 0
+    fi
+    for i in "${!names[@]}"; do
+        name="${names[i]}"
+        tmp="$(mktemp -- "$dest/.kc-download.XXXXXX")"
+        if ! curl -fsSL --retry 3 --connect-timeout 20 -o "$tmp" "${urls[i]}" 2>/dev/null; then
+            rm -f -- "$tmp"
+            warn "GitHub: download failed for $repo/$name"
+            failed=1
             continue
         fi
-        tmp="$(mktemp)"
-        if curl -fsSL --retry 3 --connect-timeout 20 -o "$tmp" "$url" 2>/dev/null; then
-            if [[ "$digest" == sha256:* ]]; then
-                actual="$(sha256sum "$tmp" | awk '{print $1}')"
-                if [[ "$actual" != "${digest#sha256:}" ]]; then
-                    rm -f -- "$tmp"
-                    warn "GitHub: checksum mismatch for $repo/$name; discarded"
-                    continue
-                fi
+        if [[ "${digests[i]}" == sha256:* ]]; then
+            actual="$(sha256sum -- "$tmp" | awk '{print $1}')"
+            if [[ "$actual" != "${digests[i]#sha256:}" ]]; then
+                rm -f -- "$tmp"
+                warn "GitHub: checksum mismatch for $repo/$name; discarded"
+                failed=1
+                continue
             fi
-            install -m 0644 -- "$tmp" "$dest/$name"
-            got=1
-        else
-            warn "GitHub: download failed for $repo/$name"
         fi
-        rm -f -- "$tmp"
-    done < <(jq -r --arg re "$regex" '.assets[]? | select(.name | test($re)) | [.name, .browser_download_url, (.digest // "")] | @tsv' <<< "$json")
-    ((got)) || warn "GitHub: no asset of $repo matched /$regex/"
+        chmod 0644 -- "$tmp"
+        mv -f -- "$tmp" "$dest/$name"
+    done
+    # Recorded only when everything arrived, so a failed download is retried next run.
+    if ((failed == 0)); then
+        if [[ -f "$state" ]]; then
+            for name in "${names[@]}"; do latest["$name"]=1; done
+            while IFS= read -r f; do
+                if [[ -n "$f" && "$f" != */* && -z "${latest[$f]+set}" ]]; then
+                    rm -f -- "$dest/$f"
+                fi
+            done < <(tail -n +2 -- "$state")
+        fi
+        printf '%s\n' "$tag" "${names[@]}" > "$state"
+    fi
     return 0
 }
 
+# release_zip OWNER/REPO REGEX DIR — like gh_release, then the .exe files of the zip
+# are unpacked into DIR (the zip itself is kept in DIR/.zip).
+release_zip() {
+    local repo=$1 regex=$2 dir=$3 zip
+    gh_release "$repo" "$regex" "$dir/.zip"
+    for zip in "$dir/.zip"/*.zip; do
+        [[ -f "$zip" ]] || continue
+        if ! unzip -q -o -j "$zip" '*.exe' -d "$dir" >/dev/null 2>&1; then
+            warn "Could not unpack ${zip##*/}"
+            continue
+        fi
+        # Earlier versions left the zip itself next to the programs.
+        if [[ -f "$dir/${zip##*/}" ]]; then
+            rm -f -- "$dir/${zip##*/}"
+        fi
+    done
+    return 0
+}
+
+# fetch_file URL DEST — download URL to DEST, or replace DEST when the server has a
+# newer copy (If-Modified-Since against the server's own timestamp).
+fetch_file() {
+    local url=$1 dest=$2 tmp
+    local -a since=()
+    [[ -s "$dest" ]] && since=(-z "$dest")
+    mkdir -p -- "$(dirname -- "$dest")"
+    tmp="$(mktemp -- "$(dirname -- "$dest")/.kc-download.XXXXXX")"
+    if ! curl -fsSL --retry 3 --connect-timeout 20 -R "${since[@]}" -o "$tmp" "$url" 2>/dev/null; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+    if [[ -s "$tmp" ]]; then
+        chmod 0644 -- "$tmp"
+        mv -f -- "$tmp" "$dest"
+    else
+        rm -f -- "$tmp"
+    fi
+    return 0
+}
+
+pipx_has() {
+    pipx list --short 2>/dev/null | awk '{print $1}' | grep -qx -- "$1"
+}
+
+# pipx_get NAME SPEC [INJECT...] — install NAME from SPEC with pipx, or update it.
 pipx_get() {
-    # pipx_get PACKAGE_NAME SPEC [INJECT...]
     local pkg=$1 spec=$2
     shift 2
     have pipx || return 1
-    if pipx list --short 2>/dev/null | awk '{print $1}' | grep -qx -- "$pkg"; then
+    if pipx_has "$pkg"; then
+        timeout 900 pipx upgrade "$pkg" >/dev/null 2>&1 || info "pipx: $pkg kept as it is (no update available right now)"
         return 0
     fi
     timeout 900 pipx install --quiet "$spec" >/dev/null 2>&1 || { warn "pipx: could not install $pkg"; return 0; }
     if (($#)); then
         pipx inject --quiet "$pkg" "$@" >/dev/null 2>&1 || warn "pipx: could not add $(words "$@") to $pkg"
     fi
+    return 0
+}
+
+# ============================================================== retired tools
+# Earlier versions installed these; they are not part of the toolset any more. Only
+# what kali-clean put there itself goes: a clone of exactly that repository with nothing
+# of yours in it, files with the names it downloaded, its own command wrappers and
+# pipx installs from the same source. Anything else stays and is reported.
+readonly -a RETIRED_CLONES=(
+    'passwords/mimipenguin|https://github.com/huntergregal/mimipenguin.git'
+    'web/XXEinjector|https://github.com/enjoiz/XXEinjector.git'
+    'linux/static-binaries|https://github.com/andrew-d/static-binaries.git'
+    'windows/JAWS|https://github.com/411Hall/JAWS.git'
+    'windows/SessionGopher|https://github.com/Arvanaghi/SessionGopher.git'
+    'windows/ADRecon|https://github.com/adrecon/ADRecon.git'
+    'windows/Invoke-DOSfuscation|https://github.com/danielbohannon/Invoke-DOSfuscation.git'
+    'pivot/rpivot|https://github.com/klsecservices/rpivot.git'
+    'pivot/ptunnel-ng|https://github.com/utoni/ptunnel-ng.git'
+    'pivot/dnscat2-powershell|https://github.com/lukebaggett/dnscat2-powershell.git'
+)
+readonly -a RETIRED_DOWNLOADS=(
+    'windows/PingCastle|PingCastle*.zip'
+    'pivot/SocksOverRDP|SocksOverRDP*.zip'
+    'windows/potatoes|RoguePotato*.zip'
+)
+readonly -a RETIRED_COMMANDS=( XXEinjector.rb xxeinjector odat.py )
+readonly -a RETIRED_PIPX=(
+    'o365spray|git+https://github.com/0xZDH/o365spray.git'
+    'pre2k|git+https://github.com/garrettfoster13/pre2k.git'
+    'droopescan|droopescan'
+    'bashfuscator|git+https://github.com/Bashfuscator/Bashfuscator.git'
+)
+
+retire_old_tools() {
+    local entry dir url glob f name spec venvs
+    local -a gone=()
+    for entry in "${RETIRED_CLONES[@]}"; do
+        dir="$TOOLS/${entry%%|*}"
+        url="${entry#*|}"
+        [[ -e "$dir" || -L "$dir" ]] || continue
+        if is_own_clone "$dir" "$url"; then
+            rm -rf -- "$dir"
+            gone+=("${dir##*/}")
+        else
+            warn "Kept ${dir/#"$HOME"/\~}: kali-clean no longer installs it, but it holds changes or files of yours"
+        fi
+    done
+    for entry in "${RETIRED_DOWNLOADS[@]}"; do
+        dir="$TOOLS/${entry%%|*}"
+        glob="${entry#*|}"
+        [[ -d "$dir" && ! -L "$dir" ]] || continue
+        for f in "$dir"/$glob; do
+            [[ -f "$f" ]] || continue
+            rm -f -- "$f"
+            gone+=("${f##*/}")
+        done
+        rmdir -- "$dir" 2>/dev/null || true
+    done
+    for name in "${RETIRED_COMMANDS[@]}"; do
+        if is_managed_command "$LOCAL_BIN/$name"; then
+            rm -f -- "$LOCAL_BIN/$name"
+        fi
+    done
+    if have pipx; then
+        venvs="$(pipx list --json 2>/dev/null || true)"
+        for entry in "${RETIRED_PIPX[@]}"; do
+            name="${entry%%|*}"
+            spec="${entry#*|}"
+            [[ "$(jq -r --arg n "$name" '.venvs[$n].metadata.main_package.package_or_url // ""' \
+                <<< "$venvs" 2>/dev/null || true)" == "$spec" ]] || continue
+            if pipx uninstall "$name" >/dev/null 2>&1; then
+                gone+=("$name")
+            fi
+        done
+    fi
+    if ((${#gone[@]})); then
+        ok "Removed tools kali-clean no longer installs: $(words "${gone[@]}")"
+    fi
+    return 0
+}
+
+# Earlier versions also made ~/htb, ~/hacksmarter and ~/labs. Their empty folders go;
+# one with anything of yours in it stays (move what you need into ~/vpn).
+retire_platform_dirs() {
+    local top sub dir
+    for top in htb hacksmarter labs; do
+        dir="$HOME/$top"
+        [[ -d "$dir" && ! -L "$dir" ]] || continue
+        for sub in vpn machines challenges academy notes loot screenshots tools labs; do
+            if [[ -d "$dir/$sub" && ! -L "$dir/$sub" ]]; then
+                rmdir -- "$dir/$sub" 2>/dev/null || true
+            fi
+        done
+        if ! rmdir -- "$dir" 2>/dev/null; then
+            warn "Kept ~/$top: kali-clean no longer uses it, but it holds files of yours (move what you need into ~/vpn)"
+        fi
+    done
+    return 0
 }
 
 # ============================================================== tools
 setup_directories() {
     mkdir -p -- "$TOOLS"/{windows,linux,pivot,ad,web,passwords,venvs} "$HOME/wordlists" "$HOME/vpn" \
-        "$HOME/labs" "$HOME/logs/tmux" "$HOME/Pictures/Screenshots" \
-        "$HOME/htb"/{vpn,machines,challenges,academy,notes,loot,screenshots,tools} \
-        "$HOME/hacksmarter"/{vpn,labs,notes,loot,screenshots,tools} \
-        "$LOCAL_BIN" "$MANAGED_BIN"
+        "$HOME/logs/tmux" "$HOME/Pictures/Screenshots" "$LOCAL_BIN" "$MANAGED_BIN"
 }
 
 install_wordlists() {
@@ -1067,9 +1278,9 @@ install_impacket_names() {
     ok "Impacket: ${#launchers[@]} tools as name, name.py and lowercase"
 }
 
-# John the Ripper ships ssh2john, office2john, ... as commands; HTB Academy
-# calls them ssh2john.py, office2john.py, pdf2john.pl. Add those spellings,
-# using the extension of the script each command really runs.
+# John the Ripper ships ssh2john, office2john, ... as commands; most guides call
+# them ssh2john.py, office2john.py, pdf2john.pl. Add those spellings, using the
+# extension of the script each command really runs.
 install_john_names() {
     local f name real kind
     for f in /usr/share/john/*2john*.py /usr/share/john/*2john*.pl; do
@@ -1115,20 +1326,40 @@ install_command_names() {
     alias_cmd bloodyAD.py bloodyad
     alias_cmd evil-winrm.py evil-winrm-py
     alias_cmd enum4linux-ng.py enum4linux-ng
-    alias_cmd odat.py odat
     alias_cmd pywhisker.py pywhisker
+    alias_cmd xfreerdp xfreerdp3
+    # CrackMapExec is discontinued; NetExec (nxc) is its successor with the same syntax.
     if have crackmapexec; then
         alias_cmd cme crackmapexec
     else
         alias_cmd crackmapexec nxc
         alias_cmd cme nxc
     fi
-    ok 'Tool names: *2john.py/.pl, Responder.py, krbrelayx.py, certipy, cme, evil-winrm.py, ...'
+    ok 'Tool names: *2john.py/.pl, Responder.py, krbrelayx.py, certipy, cme, evil-winrm.py, xfreerdp, ...'
+}
+
+# .NET tools for Windows targets: SharpCollection's nightly builds, only these, for
+# .NET 4.7 (AnyCPU). A sparse clone fetches just these files and updates them on re-run.
+readonly -a SHARP_TOOLS=(
+    Rubeus Seatbelt SharpUp Certify Snaffler SharpView Whisker SharpGPOAbuse
+    SharpDPAPI SharpChrome SharpLAPS SweetPotato Inveigh
+)
+
+install_sharpcollection() {
+    local t
+    local -a paths=()
+    for t in "${SHARP_TOOLS[@]}"; do
+        paths+=("/NetFramework_4.7_Any/$t.exe")
+    done
+    git_get "$TOOLS/windows/SharpCollection" https://github.com/Flangvik/SharpCollection.git "${paths[@]}" \
+        || { warn 'SharpCollection clone failed'; return 0; }
+    safe_link "$TOOLS/windows/SharpCollection/NetFramework_4.7_Any" "$TOOLS/windows/sharp"
+    return 0
 }
 
 install_git_tools() {
     local d
-    info 'Fetching GitHub tools into ~/tools (shallow clones)...'
+    info 'Fetching GitHub tools into ~/tools (shallow clones, updated on re-run)...'
     # Active Directory (attacker side)
     git_get "$TOOLS/ad/targetedKerberoast" https://github.com/ShutdownRepo/targetedKerberoast.git || warn 'targetedKerberoast clone failed'
     git_get "$TOOLS/ad/PKINITtools" https://github.com/dirkjanm/PKINITtools.git || warn 'PKINITtools clone failed'
@@ -1137,32 +1368,23 @@ install_git_tools() {
     git_get "$TOOLS/ad/noPac" https://github.com/Ridter/noPac.git || warn 'noPac clone failed'
     git_get "$TOOLS/ad/CVE-2021-1675" https://github.com/cube0x0/CVE-2021-1675.git || warn 'CVE-2021-1675 clone failed'
     git_get "$TOOLS/ad/windapsearch" https://github.com/ropnop/windapsearch.git || warn 'windapsearch clone failed'
-    # Passwords / web
+    # Passwords
     git_get "$TOOLS/passwords/username-anarchy" https://github.com/urbanadventurer/username-anarchy.git || warn 'username-anarchy clone failed'
     git_get "$TOOLS/passwords/firefox_decrypt" https://github.com/unode/firefox_decrypt.git || warn 'firefox_decrypt clone failed'
-    git_get "$TOOLS/passwords/mimipenguin" https://github.com/huntergregal/mimipenguin.git || warn 'mimipenguin clone failed'
-    git_get "$TOOLS/web/XXEinjector" https://github.com/enjoiz/XXEinjector.git || warn 'XXEinjector clone failed'
     # Linux targets
     git_get "$TOOLS/linux/LinEnum" https://github.com/rebootuser/LinEnum.git || warn 'LinEnum clone failed'
-    git_get "$TOOLS/linux/linux-smart-enumeration" https://github.com/diego-treitos/linux-smart-enumeration.git || warn 'lse clone failed'
+    git_get "$TOOLS/linux/linux-smart-enumeration" https://github.com/diego-treitos/linux-smart-enumeration.git \
+        /lse.sh /README.md /LICENSE || warn 'lse clone failed'
     git_get "$TOOLS/linux/linux-exploit-suggester" https://github.com/The-Z-Labs/linux-exploit-suggester.git || warn 'les clone failed'
-    git_get "$TOOLS/linux/static-binaries" https://github.com/andrew-d/static-binaries.git || warn 'static-binaries clone failed'
     # Windows targets
-    git_get "$TOOLS/windows/SharpCollection" https://github.com/Flangvik/SharpCollection.git || warn 'SharpCollection clone failed'
+    install_sharpcollection
     git_get "$TOOLS/windows/nc" https://github.com/int0x33/nc.exe.git || warn 'nc.exe clone failed'
     git_get "$TOOLS/windows/Inveigh" https://github.com/Kevin-Robertson/Inveigh.git || warn 'Inveigh clone failed'
     git_get "$TOOLS/windows/DomainPasswordSpray" https://github.com/dafthack/DomainPasswordSpray.git || warn 'DomainPasswordSpray clone failed'
     git_get "$TOOLS/windows/LAPSToolkit" https://github.com/leoloobeek/LAPSToolkit.git || warn 'LAPSToolkit clone failed'
-    git_get "$TOOLS/windows/PowerUpSQL" https://github.com/NetSPI/PowerUpSQL.git || warn 'PowerUpSQL clone failed'
+    git_get "$TOOLS/windows/PowerUpSQL" https://github.com/NetSPI/PowerUpSQL.git \
+        /PowerUpSQL.ps1 /PowerUpSQL.psd1 /PowerUpSQL.psm1 /README.md /LICENSE || warn 'PowerUpSQL clone failed'
     git_get "$TOOLS/windows/Invoke-TheHash" https://github.com/Kevin-Robertson/Invoke-TheHash.git || warn 'Invoke-TheHash clone failed'
-    git_get "$TOOLS/windows/JAWS" https://github.com/411Hall/JAWS.git || warn 'JAWS clone failed'
-    git_get "$TOOLS/windows/SessionGopher" https://github.com/Arvanaghi/SessionGopher.git || warn 'SessionGopher clone failed'
-    git_get "$TOOLS/windows/ADRecon" https://github.com/adrecon/ADRecon.git || warn 'ADRecon clone failed'
-    git_get "$TOOLS/windows/Invoke-DOSfuscation" https://github.com/danielbohannon/Invoke-DOSfuscation.git || warn 'Invoke-DOSfuscation clone failed'
-    # Pivoting
-    git_get "$TOOLS/pivot/rpivot" https://github.com/klsecservices/rpivot.git || warn 'rpivot clone failed'
-    git_get "$TOOLS/pivot/ptunnel-ng" https://github.com/utoni/ptunnel-ng.git || warn 'ptunnel-ng clone failed'
-    git_get "$TOOLS/pivot/dnscat2-powershell" https://github.com/lukebaggett/dnscat2-powershell.git || warn 'dnscat2-powershell clone failed'
 
     # Commands for the attacker-side scripts (Kali's python3 modules provide their imports).
     d="$TOOLS/ad"
@@ -1177,8 +1399,6 @@ install_git_tools() {
     wrap username-anarchy /usr/bin/ruby "$TOOLS/passwords/username-anarchy/username-anarchy" || true
     wrap firefox_decrypt.py /usr/bin/python3 "$TOOLS/passwords/firefox_decrypt/firefox_decrypt.py" || true
     wrap firefox_decrypt /usr/bin/python3 "$TOOLS/passwords/firefox_decrypt/firefox_decrypt.py" || true
-    wrap XXEinjector.rb /usr/bin/ruby "$TOOLS/web/XXEinjector/XXEinjector.rb" || true
-    wrap xxeinjector /usr/bin/ruby "$TOOLS/web/XXEinjector/XXEinjector.rb" || true
     ok 'GitHub tools ready in ~/tools'
 }
 
@@ -1203,81 +1423,118 @@ install_pkinittools() {
     ok 'PKINITtools: gettgtpkinit.py, getnthash.py, gets4uticket.py'
 }
 
-# evil-winrm-py and ewp always go through ~/.config/kali-clean/evil-winrm-py.sh: Kali's
-# package needs pypsrp 0.8.1 and Kali's python3-pypsrp is newer (TypeError on every
-# connection). The launcher runs Kali's code with pypsrp 0.8.1 from a small venv,
-# building it on first use, or Kali's copy directly once that works again.
-install_evil_winrm_py_fix() {
-    local name cmd launcher="$HOME/.config/kali-clean/evil-winrm-py.sh" out
+# evil-winrm-py only works with the pypsrp it pins (0.8.1). Kali's package runs it on
+# Kali's newer python3-pypsrp, where every connection fails with a TypeError. Upstream's
+# latest release goes into ~/tools/venvs/evil-winrm-py with exactly the versions it pins
+# (Kali's other Python packages stay visible: Kerberos through python3-gssapi), updated
+# on re-run. evil-winrm-py and ewp run ~/.config/kali-clean/evil-winrm-py.sh, which uses
+# that, or Kali's own copy if it ever works as installed.
+install_evil_winrm_py() {
+    local venv="$TOOLS/venvs/evil-winrm-py" launcher="$HOME/.config/kali-clean/evil-winrm-py.sh"
+    local latest current out name
     [[ -x "$launcher" ]] || return 0
+    if ! python3 -c 'import ensurepip, venv' >/dev/null 2>&1; then
+        warn 'evil-winrm-py: python3-venv is not installed (see the APT notes); skipped'
+        return 0
+    fi
+    latest="$(curl -fsSL --retry 2 --connect-timeout 20 https://pypi.org/pypi/evil-winrm-py/json 2>/dev/null \
+        | jq -r '.info.version // ""' 2>/dev/null || true)"
+    current="$("$venv/bin/python" -c 'import importlib.metadata as m; print(m.version("evil-winrm-py"))' 2>/dev/null || true)"
+    if [[ ! -x "$venv/bin/evil-winrm-py" || ( -n "$latest" && "$current" != "$latest" ) ]]; then
+        info "evil-winrm-py: installing ${latest:-the latest release} into ~/tools/venvs/evil-winrm-py..."
+        [[ -x "$venv/bin/python" ]] || PATH="$SYSTEM_PATH" python3 -m venv --system-site-packages "$venv"
+        if ! "$venv/bin/pip" install -q --disable-pip-version-check --ignore-installed evil-winrm-py >/dev/null 2>&1; then
+            warn 'evil-winrm-py: could not install the latest release (offline?); the launcher retries on first use'
+        fi
+    fi
     for name in evil-winrm-py ewp; do
-        cmd="$(PATH="$SYSTEM_PATH" command -v -- "$name" 2>/dev/null || true)"
-        [[ -n "$cmd" ]] && wrap "$name" bash "$launcher" --over-system
+        wrap "$name" bash "$launcher" --over-system || true
     done
     [[ -x "$LOCAL_BIN/evil-winrm-py" ]] || return 0
-    # Builds the venv now if needed; a closed local port must end in a network error.
+    # A closed local port must end in a network error, not a TypeError.
     out="$(timeout 300 "$LOCAL_BIN/evil-winrm-py" -i 127.0.0.1 --port 9 -u kali-clean -p check 2>&1 || true)"
     if grep -qE 'TypeError|could not set up|needs python3-venv' <<< "$out"; then
         warn 'evil-winrm-py: still broken (see: evil-winrm-py -i 127.0.0.1); use evil-winrm meanwhile'
     else
-        ok 'evil-winrm-py: works (pypsrp 0.8.1 for it alone while Kali'"'"'s is too new)'
+        current="$("$venv/bin/python" -c 'import importlib.metadata as m; print(m.version("evil-winrm-py"))' 2>/dev/null || true)"
+        ok "evil-winrm-py: works${current:+ ($current, pypsrp 0.8.1 in its own venv)}"
     fi
 }
 
 install_pipx_tools() {
     have pipx || { warn 'pipx is not installed (see the APT notes); pipx tools skipped'; return 0; }
-    info 'Installing Python tools with pipx (isolated, in your home)...'
+    info 'Python tools with pipx (isolated, in your home; updated on re-run)...'
     pipx_get pywhisker 'git+https://github.com/ShutdownRepo/pywhisker.git'
     pipx_get adidnsdump adidnsdump
     pipx_get defaultcreds-cheat-sheet defaultcreds-cheat-sheet
     pipx_get git-dumper git-dumper
     pipx_get uploadserver uploadserver
     pipx_get wesng wesng
-    pipx_get o365spray 'git+https://github.com/0xZDH/o365spray.git'
-    pipx_get pre2k 'git+https://github.com/garrettfoster13/pre2k.git'
-    pipx_get droopescan droopescan
-    pipx_get bashfuscator 'git+https://github.com/Bashfuscator/Bashfuscator.git'
-    have wsgidav || pipx_get wsgidav wsgidav cheroot
+    # Kali's python3-pypykatz / wsgidav usually bring these commands already.
+    if pipx_has pypykatz || ! PATH="$SYSTEM_PATH" command -v pypykatz >/dev/null 2>&1; then
+        pipx_get pypykatz pypykatz
+    fi
+    if pipx_has wsgidav || ! PATH="$SYSTEM_PATH" command -v wsgidav >/dev/null 2>&1; then
+        pipx_get wsgidav wsgidav cheroot
+    fi
     alias_cmd pywhisker.py pywhisker
-    ok 'pipx tools: pywhisker, adidnsdump, creds, git-dumper, uploadserver, wes, wsgidav, ...'
+    ok 'pipx tools: pywhisker, adidnsdump, creds, git-dumper, uploadserver, wes, pypykatz, wsgidav'
+}
+
+# PsExec, procdump and accesschk (32/64-bit) from Microsoft's live share; a newer copy
+# there replaces yours on the next run.
+readonly -a SYSINTERNALS_TOOLS=( PsExec.exe PsExec64.exe procdump.exe procdump64.exe accesschk.exe accesschk64.exe )
+
+install_sysinternals() {
+    local dir="$TOOLS/windows/Sysinternals" name f
+    local -a failed=()
+    local -A wanted=()
+    mkdir -p -- "$dir"
+    # Earlier versions unpacked the whole Sysinternals Suite here (Eula.txt is part of it).
+    if [[ -f "$dir/Eula.txt" ]]; then
+        for name in "${SYSINTERNALS_TOOLS[@]}"; do wanted["${name,,}"]=1; done
+        for f in "$dir"/*; do
+            [[ -f "$f" && ! -L "$f" ]] || continue
+            name="${f##*/}"
+            [[ -n "${wanted[${name,,}]+set}" ]] && continue
+            rm -f -- "$f"
+        done
+    fi
+    for name in "${SYSINTERNALS_TOOLS[@]}"; do
+        fetch_file "https://live.sysinternals.com/$name" "$dir/$name" || failed+=("$name")
+    done
+    if ((${#failed[@]})); then
+        warn "Sysinternals: could not download $(words "${failed[@]}") from live.sysinternals.com"
+    fi
+    return 0
 }
 
 install_release_binaries() {
-    local w="$TOOLS/windows"
-    info 'Downloading release binaries from GitHub...'
-    gh_release ropnop/kerbrute '^kerbrute_linux_amd64$' "$MANAGED_BIN/dl"
-    if [[ -s "$MANAGED_BIN/dl/kerbrute_linux_amd64" ]]; then
-        install -m 0755 -- "$MANAGED_BIN/dl/kerbrute_linux_amd64" "$MANAGED_BIN/kerbrute"
+    local w="$TOOLS/windows" dl="$MANAGED_BIN/dl"
+    info 'Release binaries from GitHub (latest release, updated on re-run)...'
+    gh_release ropnop/kerbrute '^kerbrute_(linux_amd64|windows_amd64\.exe)$' "$dl"
+    if [[ -s "$dl/kerbrute_linux_amd64" ]]; then
+        install -m 0755 -- "$dl/kerbrute_linux_amd64" "$MANAGED_BIN/kerbrute"
         wrap kerbrute '' "$MANAGED_BIN/kerbrute" || true
     fi
-    gh_release ropnop/go-windapsearch '^windapsearch-linux-amd64$' "$MANAGED_BIN/dl"
-    if [[ -s "$MANAGED_BIN/dl/windapsearch-linux-amd64" ]]; then
-        install -m 0755 -- "$MANAGED_BIN/dl/windapsearch-linux-amd64" "$MANAGED_BIN/windapsearch"
+    if [[ -s "$dl/kerbrute_windows_amd64.exe" ]]; then
+        mkdir -p -- "$w/kerbrute"
+        install -m 0644 -- "$dl/kerbrute_windows_amd64.exe" "$w/kerbrute/kerbrute_windows_amd64.exe"
+    fi
+    gh_release ropnop/go-windapsearch '^windapsearch-linux-amd64$' "$dl"
+    if [[ -s "$dl/windapsearch-linux-amd64" ]]; then
+        install -m 0755 -- "$dl/windapsearch-linux-amd64" "$MANAGED_BIN/windapsearch"
         wrap windapsearch '' "$MANAGED_BIN/windapsearch" || true
     fi
-    gh_release ropnop/kerbrute '^kerbrute_windows_amd64\.exe$' "$w/kerbrute"
     gh_release BeichenDream/GodPotato '^GodPotato.*\.exe$' "$w/potatoes"
     gh_release itm4n/PrintSpoofer '^PrintSpoofer(32|64)\.exe$' "$w/potatoes"
     gh_release ohpe/juicy-potato '^JuicyPotato.*\.exe$' "$w/potatoes"
-    gh_release antonioCoco/JuicyPotatoNG '\.zip$' "$w/potatoes"
-    gh_release antonioCoco/RoguePotato '\.zip$' "$w/potatoes"
-    gh_release antonioCoco/RunasCs '\.zip$' "$w/RunasCs"
+    release_zip antonioCoco/JuicyPotatoNG '\.zip$' "$w/potatoes"
+    release_zip antonioCoco/RunasCs '\.zip$' "$w/RunasCs"
     gh_release AlessandroZ/LaZagne '^LaZagne.*\.exe$' "$w/LaZagne"
     gh_release itm4n/PrivescCheck '^PrivescCheck\.ps1$' "$w/PrivescCheck"
-    gh_release netwrix/pingcastle '\.zip$' "$w/PingCastle"
-    gh_release nccgroup/SocksOverRDP '\.zip$' "$TOOLS/pivot/SocksOverRDP"
-    if [[ ! -s "$w/Sysinternals/PsExec64.exe" ]]; then
-        local tmp
-        tmp="$(mktemp)"
-        if curl -fsSL --retry 3 --connect-timeout 20 -o "$tmp" https://download.sysinternals.com/files/SysinternalsSuite.zip; then
-            mkdir -p -- "$w/Sysinternals"
-            unzip -q -o "$tmp" -d "$w/Sysinternals" || warn 'Sysinternals: unzip failed'
-        else
-            warn 'Sysinternals: download failed'
-        fi
-        rm -f -- "$tmp"
-    fi
-    ok 'Release binaries: kerbrute, windapsearch, potatoes, RunasCs, LaZagne, PrivescCheck, PingCastle, Sysinternals'
+    install_sysinternals
+    ok 'Release binaries: kerbrute, windapsearch, potatoes, RunasCs, LaZagne, PrivescCheck, Sysinternals'
 }
 
 # bloodhound-cli (SpecterOps) runs BloodHound CE in Docker. The command is the
@@ -1371,11 +1628,13 @@ link_transfer_dirs() {
 install_tools() {
     section 'Tools'
     setup_directories
+    optional 'Old folders' retire_platform_dirs
+    optional 'Retired tools' retire_old_tools
     optional 'Wordlists' install_wordlists
     optional 'Impacket names' install_impacket_names
     optional 'GitHub tools' install_git_tools
     optional 'PKINITtools' install_pkinittools
-    optional 'evil-winrm-py' install_evil_winrm_py_fix
+    optional 'evil-winrm-py' install_evil_winrm_py
     optional 'pipx tools' install_pipx_tools
     optional 'Release binaries' install_release_binaries
     optional 'bloodhound-cli' install_bloodhound_cli
@@ -1400,17 +1659,16 @@ verify_desktop() {
 }
 
 readonly -a EXPECTED_COMMANDS=(
-    nmap rustscan masscan autorecon ffuf gobuster feroxbuster dirsearch wfuzz whatweb nikto wpscan sqlmap burpsuite
-    nxc netexec crackmapexec cme evil-winrm evil-winrm-py certipy-ad certipy bloodyad bloodhound-ce-python
-    bloodhound-python bloodhound-start bloodhound-cli docker kerbrute windapsearch windapsearch.py ldapsearch
-    ldapdomaindump ldeep
+    nmap rustscan ffuf gobuster feroxbuster whatweb nikto wpscan sqlmap burpsuite
+    nxc netexec evil-winrm evil-winrm-py certipy-ad certipy bloodyad bloodhound-ce-python
+    bloodhound-cli docker kerbrute windapsearch windapsearch.py ldapsearch ldapdomaindump ldeep
     enum4linux enum4linux-ng smbclient smbmap rpcclient responder Responder.py mitm6 coercer krbrelayx.py
     PetitPotam.py gettgtpkinit.py getnthash.py targetedKerberoast.py pywhisker gMSADumper.py noPac.py
-    CVE-2021-1675.py adidnsdump snaffler secretsdump.py GetUserSPNs.py GetNPUsers.py psexec.py wmiexec.py
+    CVE-2021-1675.py adidnsdump pypykatz secretsdump.py GetUserSPNs.py GetNPUsers.py psexec.py wmiexec.py
     smbexec.py ntlmrelayx.py smbserver.py mssqlclient.py lookupsid.py ticketer.py raiseChild.py
     hashcat john ssh2john.py office2john.py hydra cewl cupp username-anarchy creds gpp-decrypt
     msfconsole msfvenom searchsploit chisel ligolo-proxy sshuttle proxychains4 socat rlwrap penelope
-    xfreerdp3 odat swaks smtp-user-enum onesixtyone snmpwalk ipmitool linpeas wes uploadserver goshs
+    xfreerdp3 swaks smtp-user-enum onesixtyone snmpwalk ipmitool linpeas wes uploadserver goshs
     git-dumper firefox_decrypt.py clocksync
 )
 
@@ -1448,6 +1706,7 @@ print_summary() {
     printf '\n%s%sDone.%s Reboot (or log out) and pick %si3%s at the login screen.\n\n' \
         "$C_BOLD" "$C_GREEN" "$C_RESET" "$C_BOLD" "$C_RESET"
     printf '  %-16s %s\n' 'Tools' "$TOOLS  (index: ~/tools/README.txt)"
+    printf '  %-16s %s\n' 'VPN files' "$HOME/vpn"
     printf '  %-16s %s\n' 'Wordlists' "$HOME/wordlists"
     printf '  %-16s %s\n' 'tmux logs' "$HOME/logs/tmux  (prefix + P)"
     printf '  %-16s %s\n' 'Screenshots' "$HOME/Pictures/Screenshots  (Print)"
@@ -1463,8 +1722,7 @@ print_summary() {
         printf '    sudo apt update && sudo apt full-upgrade -y && sudo reboot\n'
         printf '    then run ./install.sh again (it only adds what is missing).\n'
     fi
-    printf '\n%sBloodHound CE: bloodhound-cli install (Docker, UI http://127.0.0.1:8888), or Kali'"'"'s own: sudo bloodhound-setup%s\n' \
-        "$C_DIM" "$C_RESET"
+    printf '\n%sBloodHound CE: bloodhound-cli install (Docker, UI http://127.0.0.1:8888)%s\n' "$C_DIM" "$C_RESET"
     if is_vmware; then
         printf '%sWindows host: host/vmware-hotkey-guard.ps1 stops VMware'"'"'s Ctrl+E/R/Z from powering off, resetting or suspending this VM (README)%s\n' \
             "$C_DIM" "$C_RESET"

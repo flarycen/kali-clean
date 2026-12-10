@@ -1,6 +1,6 @@
 # kali-clean — Alacritty
 # Pebl3 near-black base, JetBrains Mono, ANSI colors tuned bright for black.
-# Bold text is drawn with the bright palette, so bold commands render pure white.
+# Bold text is drawn with the bright palette (bold white renders pure white).
 # (Live config reload is on by default; no [general] section keeps every
 #  Alacritty version from showing an "unused key" banner.)
 

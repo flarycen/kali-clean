@@ -1,5 +1,5 @@
 # kali-clean — persistent exported variables for zsh/tmux.
-# `export ip=10.10.11.23` (or any variable you export after the shell started)
+# `export ip=10.0.20.10` (or any variable you export after the shell started)
 # is shared with every existing and new zsh/tmux shell until changed or unset.
 #
 #   persistedenv              list what is shared
