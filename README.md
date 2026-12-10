@@ -49,7 +49,7 @@ Tools are in `~/tools` (index in `~/tools/README.txt`), wordlists in `~/wordlist
 
 ## Look
 
-Near-black, JetBrains Mono, square 1px borders and a white border on the focused window. The prompt is just the folder you are in and a dot (red after a failed command). Typed text is white and bold, and a command or file that exists is underlined, so a typo shows before you press Enter. nmap, dig and Impacket output is coloured on what matters: open ports, hosts, hashes, passwords. In tmux the focused pane stays black and the others step back a shade. The top bar shows CPU, RAM, disk, VPN IP, target and time, and the desktop follows the VMware window size.
+Near-black, JetBrains Mono, square 1px borders and a white border on the focused window. The prompt is just the folder you are in and a dot (red after a failed command). Typed text is white and bold, and a command or file that exists is underlined, so a typo shows before you press Enter. nmap, dig and Impacket output is coloured on what matters: open ports, hosts, hashes, passwords. In tmux every pane looks the same, and a white line marks the focused one. The top bar shows CPU, RAM, disk, VPN IP, target and time, and the desktop follows the VMware window size.
 
 ![Desktop](desktop.png)
 ![tmux](tmux.png)
