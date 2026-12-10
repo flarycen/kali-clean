@@ -1587,6 +1587,95 @@ EOF
         || warn 'bloodhound-cli: run once: bloodhound-cli config set root_url http://127.0.0.1:8888'
 }
 
+# env_value VALUE — a value from a Docker Compose .env line: surrounding quotes go, and
+# so does an inline " # comment" after an unquoted value.
+env_value() {
+    local v=$1
+    if [[ "$v" == \"*\" || "$v" == \'*\' ]]; then
+        v="${v:1:${#v}-2}"
+    else
+        v="${v%%[[:space:]]#*}"
+        v="${v%"${v##*[![:space:]]}"}"
+    fi
+    printf '%s' "$v"
+}
+
+# NetExec can mark accounts it compromises as owned in BloodHound's graph database
+# (bh_enabled in ~/.nxc/nxc.conf, off by default). Its defaults expect that database on
+# 127.0.0.1:7687; bloodhound-cli runs it where ~/.config/bloodhound/.env says (7688 with
+# kali-clean's defaults). Only settings still at NetExec's own defaults are changed.
+configure_netexec_bloodhound() {
+    local env="$HOME/.config/bloodhound/.env" conf="$HOME/.nxc/nxc.conf" default changed
+    local port=7687 user=neo4j pass=bloodhoundcommunityedition line
+    PATH="$SYSTEM_PATH" command -v nxc >/dev/null 2>&1 || return 0
+    if [[ -r "$env" ]]; then
+        while IFS= read -r line; do
+            line="${line%$'\r'}"
+            case "$line" in
+                NEO4J_DB_PORT=*) port="$(env_value "${line#*=}")" ;;
+                NEO4J_USER=*) user="$(env_value "${line#*=}")" ;;
+                NEO4J_SECRET=*) pass="$(env_value "${line#*=}")" ;;
+            esac
+        done < "$env"
+    fi
+    if [[ ! "$port" =~ ^[0-9]+$ || -z "$user" || -z "$pass" ]]; then
+        warn "NetExec: could not read bloodhound-cli's database settings from ${env/#"$HOME"/\~}"
+        return 0
+    fi
+    if [[ ! -f "$conf" ]]; then
+        # NetExec's own default config, as its first run would copy it.
+        default="$(PATH="$SYSTEM_PATH" python3 -c 'import os, nxc; print(os.path.join(os.path.dirname(nxc.__file__), "data", "nxc.conf"))' 2>/dev/null || true)"
+        [[ -n "$default" && -f "$default" ]] || return 0
+        mkdir -p -- "${conf%/*}"
+        install -m 0644 -- "$default" "$conf"
+    fi
+    changed="$(python3 - "$conf" "$port" "$user" "$pass" <<'PYEOF'
+import os, re, sys, tempfile
+path, port, user, secret = sys.argv[1:5]
+defaults = {"bh_uri": "127.0.0.1", "bh_port": "7687", "bh_user": "neo4j", "bh_pass": "bloodhoundcommunityedition"}
+wanted = {"bh_uri": "127.0.0.1", "bh_port": port, "bh_user": user, "bh_pass": secret}
+with open(path, encoding="utf-8", errors="surrogateescape") as f:
+    lines = f.read().splitlines(keepends=True)
+section, header, seen, changed = None, None, set(), []
+for i, line in enumerate(lines):
+    m = re.match(r"\s*\[([^\]]+)\]\s*$", line)
+    if m:
+        section = m.group(1).strip()
+        if section == "BloodHound":
+            header = i
+        continue
+    if section != "BloodHound":
+        continue
+    m = re.match(r"(\s*)(bh_uri|bh_port|bh_user|bh_pass)(\s*[=:]\s*)(.*?)\s*$", line)
+    if not m:
+        continue
+    key, value = m.group(2), m.group(4)
+    seen.add(key)
+    if value != wanted[key] and value == defaults[key]:
+        lines[i] = f"{m.group(1)}{key}{m.group(3)}{wanted[key]}\n"
+        changed.append(key)
+missing = [k for k in wanted if k not in seen]
+if missing:
+    block = [f"{k} = {wanted[k]}\n" for k in missing]
+    if header is None:
+        if lines and not lines[-1].endswith("\n"):
+            lines[-1] += "\n"
+        lines += ["\n", "[BloodHound]\n", "bh_enabled = False\n"] + block
+    else:
+        lines[header + 1:header + 1] = block
+    changed += missing
+if changed:
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".nxc.conf.")
+    with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as f:
+        f.writelines(lines)
+    os.chmod(tmp, os.stat(path).st_mode & 0o7777)
+    os.replace(tmp, path)
+print(" ".join(changed))
+PYEOF
+)" || { warn 'NetExec: could not update ~/.nxc/nxc.conf'; return 0; }
+    ok "NetExec: BloodHound settings match bloodhound-cli (graph database 127.0.0.1:$port)${changed:+; set $changed}"
+}
+
 # bloodhound-cli talks to Docker as you, which takes the docker group (Kali's
 # documented setup). A login session picks it up at the next login; the wrapper
 # covers the current one.
@@ -1638,6 +1727,7 @@ install_tools() {
     optional 'pipx tools' install_pipx_tools
     optional 'Release binaries' install_release_binaries
     optional 'bloodhound-cli' install_bloodhound_cli
+    optional 'NetExec + BloodHound' configure_netexec_bloodhound
     optional 'Command names' install_command_names
     optional 'Transfer folders' link_transfer_dirs
 }
