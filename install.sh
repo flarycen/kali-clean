@@ -83,7 +83,7 @@ readonly -a SECURITY_PACKAGES=(
     ftp lftp tftp-hpa telnet nfs-common cifs-utils
     smbclient samba-common-bin smbmap enum4linux enum4linux-ng polenum
     ldap-utils ldeep python3-ldapdomaindump krb5-user ipmitool
-    redis-tools default-mysql-client postgresql-client sqlite3 sqsh freerdp3-x11 freerdp-x11
+    redis-tools default-mysql-client postgresql-client sqlite3 freerdp3-x11 freerdp-x11
     # web
     burpsuite ffuf gobuster feroxbuster sqlmap wpscan cewl webshells laudanum
     # passwords
@@ -91,17 +91,23 @@ readonly -a SECURITY_PACKAGES=(
     wordlists seclists payloadsallthethings gpp-decrypt
     # active directory / windows
     impacket-scripts python3-impacket netexec evil-winrm certipy-ad
-    bloodhound-ce-python bloodyad coercer krbrelayx mitm6 responder dploot python3-pypykatz
-    sharphound rubeus mimikatz powersploit nishang powercat windows-binaries
+    bloodhound-ce-python bloodyad coercer krbrelayx mitm6 responder python3-dploot python3-pypykatz
+    sharphound mimikatz powersploit nishang powercat windows-binaries g++-mingw-w64-x86-64-win32
     # python modules the tools below import (python3-gssapi: Kerberos for evil-winrm-py)
     python3-ldap3 python3-pyasn1 python3-rich python3-pycryptodome
     python3-dnspython python3-six python3-gssapi
     # shells / pivoting / file transfer
     netcat-traditional ncat socat rlwrap penelope sshpass proxychains4 sshuttle
     chisel chisel-common-binaries ligolo-ng ligolo-ng-common-binaries
-    goshs wsgidav python3-pyftpdlib
+    goshs python3-wsgidav python3-pyftpdlib
     # privesc / exploits / misc
     peass pspy metasploit-framework exploitdb libimage-exiftool-perl wireshark tshark
+)
+
+# Tools without a package: cloned from GitHub.
+readonly -a GITHUB_TOOLS=(
+    ShutdownRepo/targetedKerberoast micahvandeusen/gMSADumper topotam/PetitPotam Ridter/noPac
+    cube0x0/CVE-2021-1675 dirkjanm/PKINITtools unode/firefox_decrypt urbanadventurer/username-anarchy
 )
 
 # ============================================================== output helpers
@@ -163,14 +169,15 @@ require_kali() {
     id="$(. /etc/os-release && printf '%s' "${ID:-}")"
     pretty="$(. /etc/os-release && printf '%s' "${PRETTY_NAME:-unknown}")"
     [[ "$id" == kali ]] || die "This installer only supports Kali Linux (found: $pretty)."
+    [[ -f "$SCRIPT_DIR/.config/i3/config" && -f "$SCRIPT_DIR/.zshrc" ]] \
+        || die 'The files next to install.sh are missing. Clone the whole repository and run it there.'
 }
 
 choose_wallpaper() {
-    local input='' now
+    local input=''
     # An update keeps the wallpaper you have.
-    now="$(readlink -- "$HOME/.wallpaper/current" 2>/dev/null || true)"
-    if [[ -n "$now" && -f "$HOME/.wallpaper/$now" ]]; then
-        WALLPAPER_CHOICE="$now"
+    if [[ -f "$HOME/.wallpaper/current" ]]; then
+        WALLPAPER_CHOICE=''
         return 0
     fi
     [[ -t 0 ]] || return 0
@@ -464,6 +471,7 @@ install_packages() {
     preflight_packages
 
     install_window_manager
+    have i3lock || apt_install_set 'Screen lock' i3lock
     apt_install_set 'Desktop core' "${CORE_PACKAGES[@]}"
     apt_install_set 'Python tooling' "${PYTHON_TOOLING_PACKAGES[@]}"
     apt_install_set 'Desktop extras' "${DESKTOP_PACKAGES[@]}"
@@ -596,12 +604,11 @@ install_dotfiles() {
 }
 
 apply_wallpaper() {
-    [[ -f "$HOME/.wallpaper/$WALLPAPER_CHOICE" ]] || WALLPAPER_CHOICE='contour.png'
-    ln -sfn -- "$WALLPAPER_CHOICE" "$HOME/.wallpaper/current"
+    [[ -z "$WALLPAPER_CHOICE" ]] || ln -sfn -- "$WALLPAPER_CHOICE" "$HOME/.wallpaper/current"
     if [[ -n "${DISPLAY:-}" ]]; then
         bash "$HOME/.config/i3/scripts/set-wallpaper.sh" >/dev/null 2>&1 || true
     fi
-    ok "Wallpaper: $WALLPAPER_CHOICE"
+    ok "Wallpaper: ${WALLPAPER_CHOICE:-the one you have}"
 }
 
 install_tmux_plugins() {
@@ -788,12 +795,14 @@ install_firefox() {
 
 # ============================================================== tool helpers
 # git_get NAME OWNER/REPO — a shallow clone in src/NAME, or that clone brought up to
-# date. Offline, what is there stays.
+# date. Offline, or with changes of yours in it, it stays as it is.
 git_get() {
     local dest="$SRC/$1" url="https://github.com/$2.git"
     export GIT_TERMINAL_PROMPT=0
     if [[ -d "$dest/.git" ]]; then
-        if timeout --foreground 300 git -C "$dest" fetch -q --depth 1 origin HEAD >/dev/null 2>&1; then
+        if ! git -C "$dest" diff --quiet HEAD 2>/dev/null; then
+            warn "${dest/#$HOME/\~} has changes of yours, so it was not updated"
+        elif timeout --foreground 300 git -C "$dest" fetch -q --depth 1 origin HEAD >/dev/null 2>&1; then
             git -C "$dest" reset -q --hard FETCH_HEAD >/dev/null 2>&1 || true
         fi
         return 0
@@ -887,57 +896,90 @@ prune_commands() {
         line="$(sed -n 's/^exec \(.*\) "\$@"$/\1/p' -- "$f")"
         # shellcheck disable=SC2162  # without -r, read undoes printf %q
         IFS=' ' read -a cmd <<< "$line"
-        ((${#cmd[@]})) || continue
-        [[ -e "${cmd[-1]}" ]] || rm -f -- "$f"
+        [[ "${cmd[-1]:-}" != /* || -e "${cmd[-1]}" ]] || rm -f -- "$f"
     done
 }
 
 # ============================================================== earlier versions
 # Earlier versions kept tools, wordlists and logs in ~/tools, ~/wordlists and ~/logs. Now
-# only ~/vpn is left. This runs once, and only where such a version was: it left an index in
-# ~/tools. What the installer put there goes; anything of yours stays and is reported.
-readonly OLD_CLONES='(ShutdownRepo/targetedKerberoast|dirkjanm/PKINITtools|micahvandeusen/gMSADumper|topotam/PetitPotam|Ridter/noPac|cube0x0/CVE-2021-1675|ropnop/windapsearch|urbanadventurer/username-anarchy|unode/firefox_decrypt|huntergregal/mimipenguin|enjoiz/XXEinjector|rebootuser/LinEnum|diego-treitos/linux-smart-enumeration|The-Z-Labs/linux-exploit-suggester|andrew-d/static-binaries|Flangvik/SharpCollection|int0x33/nc\.exe|Kevin-Robertson/Inveigh|dafthack/DomainPasswordSpray|leoloobeek/LAPSToolkit|NetSPI/PowerUpSQL|Kevin-Robertson/Invoke-TheHash|411Hall/JAWS|Arvanaghi/SessionGopher|adrecon/ADRecon|danielbohannon/Invoke-DOSfuscation|klsecservices/rpivot|utoni/ptunnel-ng|lukebaggett/dnscat2-powershell|tmux-plugins/tmux-logging|tmux-plugins/tmux-resurrect)'
+# only ~/vpn is left. This takes away what the installer had put there, name by name, and
+# only once the new copies are all here. Everything else stays and is reported.
+readonly -a OLD_CLONES=(
+    tools/ad/{targetedKerberoast,PKINITtools,gMSADumper,PetitPotam,noPac,CVE-2021-1675,windapsearch}
+    tools/linux/{LinEnum,linux-smart-enumeration,linux-exploit-suggester,static-binaries}
+    tools/passwords/{username-anarchy,firefox_decrypt,mimipenguin} tools/web/XXEinjector
+    tools/windows/{SharpCollection,nc,Inveigh,DomainPasswordSpray,LAPSToolkit,PowerUpSQL}
+    tools/windows/{Invoke-TheHash,JAWS,SessionGopher,ADRecon,Invoke-DOSfuscation}
+    tools/pivot/{rpivot,ptunnel-ng,dnscat2-powershell} .tmux/plugins/{tmux-logging,tmux-resurrect}
+)
+readonly -a OLD_LINKS=(
+    tools/windows/{kali-windows-resources,binaries,mimikatz,rubeus,PowerSploit,powercat,nishang}
+    tools/windows/{sharphound,winpeas,sharp} tools/linux/{linpeas.sh,pspy}
+    tools/pivot/{chisel,ligolo-ng} tools/web/{webshells,laudanum}
+    wordlists/{SecLists,PayloadsAllTheThings,kali,rockyou.txt}
+)
+readonly -a OLD_FILES=(
+    tools/windows/potatoes/{GodPotato-NET{2,35,4},PrintSpoofer{32,64},JuicyPotato,JuicyPotatoNG}.exe
+    tools/windows/potatoes/{RoguePotato,RogueOxidResolver}.exe
+    tools/windows/potatoes/{,.zip/}{JuicyPotatoNG,RoguePotato}.zip
+    tools/windows/RunasCs/{RunasCs.exe,RunasCs_net2.exe,{,.zip/}RunasCs.zip}
+    tools/windows/LaZagne/LaZagne.exe tools/windows/PrivescCheck/PrivescCheck.ps1
+    tools/windows/kerbrute/kerbrute_windows_amd64.exe
+    tools/windows/Sysinternals/{PsExec,procdump,accesschk}{,64}.exe
+)
+readonly -a OLD_FOLDERS=(
+    tools/windows/{potatoes,RunasCs}/.zip tools/windows/{potatoes,RunasCs,LaZagne,PrivescCheck}
+    tools/windows/{kerbrute,PingCastle,Sysinternals} tools/pivot/SocksOverRDP
+    tools/{ad,linux,passwords,pivot,venvs,web,windows} tools wordlists logs/tmux logs
+    .tmux/plugins .tmux
+)
 
-# An unchanged clone of one of those: no edits, no files or commits of yours in it.
-is_old_clone() {
-    local url
+# A clone without a changed file, a file of yours or a commit of yours in it.
+is_untouched_clone() {
+    local -a upstream=()
     [[ -d "$1/.git" && ! -L "$1" ]] || return 1
-    url="$(git -C "$1" remote get-url origin 2>/dev/null)" || return 1
-    [[ "$url" =~ ^https://github\.com/$OLD_CLONES\.git$ ]] || return 1
-    [[ -z "$(git -C "$1" status --porcelain --ignored -- . ':(exclude,glob)**/__pycache__/**' 2>/dev/null || echo '?')" ]] \
-        && [[ -z "$(git -C "$1" rev-list --all --not --remotes 2>/dev/null || echo '?')" ]]
+    # Where an update moved the clone to; that commit is upstream's too.
+    [[ ! -s "$1/.git/FETCH_HEAD" ]] || upstream=(FETCH_HEAD)
+    [[ -z "$(git -C "$1" -c status.showUntrackedFiles=all status --porcelain --ignored -- . \
+            ':(exclude,glob)**/__pycache__/**' 2>/dev/null || echo '?')" ]] \
+        && [[ -z "$(git -C "$1" rev-list --all HEAD --not --remotes "${upstream[@]}" 2>/dev/null || echo '?')" ]]
 }
 
 tidy_home() {
-    local t="$HOME/tools" w="$HOME/wordlists" d kept=''
-    [[ ! -L "$t" ]] && grep -qs 'kali-clean' "$t/README.txt" || return 0
-    info 'Clearing the folders earlier versions made in your home directory...'
-    for d in "$t"/{ad,linux,passwords,pivot,web,windows}/*/ "$HOME"/.tmux/plugins/*/; do
-        if is_old_clone "${d%/}"; then rm -rf -- "${d%/}"; fi
+    local t="$HOME/tools" d kept=''
+    # Every one of those versions left its index here.
+    [[ -f "$t/README.txt" && "$(head -n 1 -- "$t/README.txt")" == */tools*kali-clean* ]] || return 0
+    for d in "${GITHUB_TOOLS[@]##*/}" tmux-logging tmux-resurrect; do
+        [[ -d "$SRC/$d/.git" ]] || { info 'The old tools folder stays until every new copy is here: run ./install.sh again later'; return 0; }
     done
-    rm -rf -- "$t/venvs/evil-winrm-py" "$t/venvs/pkinittools" "$HOME/.cache/kali-clean/cwd"
-    rm -f -- "$HOME/.config/kali-clean/clipcheck.py"
-    find "$t" -type l \( -lname '/usr/share/*' -o -lname "$t/*" \) -delete
-    # Downloads, by the names they were saved under.
-    rm -f -- "$t"/windows/potatoes/{GodPotato,PrintSpoofer,JuicyPotato,RoguePotato}* \
-        "$t"/windows/{potatoes,RunasCs}/.zip/*.zip "$t"/windows/RunasCs/RunasCs*.exe \
-        "$t"/windows/LaZagne/LaZagne*.exe "$t"/windows/PrivescCheck/PrivescCheck.ps1 \
-        "$t"/windows/kerbrute/kerbrute_windows_amd64.exe "$t"/windows/PingCastle/PingCastle*.zip \
-        "$t"/windows/Sysinternals/*.{exe,chm,sys,txt,hlp,cnt} "$t"/pivot/SocksOverRDP/SocksOverRDP*.zip \
-        "$t"/windows/{,*/}.kc-download.*
-    if [[ -d "$w" && ! -L "$w" ]]; then
-        find "$w" -maxdepth 1 -type l -lname '/usr/share/*' -delete
-        if [[ -f "$w/rockyou.txt" ]] && gzip -dc /usr/share/wordlists/rockyou.txt.gz 2>/dev/null \
-                | cmp -s - "$w/rockyou.txt"; then
-            rm -f -- "$w/rockyou.txt"
-        fi
+    info 'Clearing the folders earlier versions made in your home directory...'
+    for d in "${OLD_CLONES[@]}"; do
+        is_untouched_clone "$HOME/$d" || continue
+        # A tool that was once started with sudo left files of root in it.
+        rm -rf -- "${HOME:?}/$d" 2>/dev/null || sudo rm -rf -- "${HOME:?}/$d"
+    done
+    for d in "${OLD_LINKS[@]}"; do
+        [[ ! -L "$HOME/$d" ]] || rm -f -- "$HOME/$d"
+    done
+    for d in "${OLD_FILES[@]}"; do rm -f -- "$HOME/$d"; done
+    rm -f -- "$t"/windows/PingCastle/PingCastle_[0-9]*.zip "$t"/pivot/SocksOverRDP/SocksOverRDP*x{86,64}.zip
+    rm -rf -- "$t"/venvs/{evil-winrm-py,pkinittools}
+    ! cmp -s -- "$HOME/wordlists/rockyou.txt" /usr/share/wordlists/rockyou.txt || rm -f -- "$HOME/wordlists/rockyou.txt"
+    # The first versions unpacked the whole Sysinternals Suite. What in there is yours cannot
+    # be told, so that folder and the index (you may have added notes) go to the backups.
+    if [[ -f "$t/windows/Sysinternals/Eula.txt" ]]; then
+        mkdir -p -- "$BACKUP_DIR/tools/windows"
+        mv -- "$t/windows/Sysinternals" "$BACKUP_DIR/tools/windows/"
     fi
-    # The index last, so an interrupted run is picked up again.
-    rm -f -- "$t/README.txt"
-    for d in "$t" "$w" "$HOME/logs" "$HOME/.tmux"; do
-        [[ -d "$d" && ! -L "$d" ]] || continue
-        find "$d" -depth -type d -empty -delete
-        [[ ! -d "$d" || "$d" == */.tmux || "$d" == */logs ]] || kept+="${kept:+ and }~/${d##*/}"
+    backup_path "$t/README.txt"
+    rm -f -- "$t/README.txt" "$HOME/.config/kali-clean/clipcheck.py"
+    rm -rf -- "$HOME/.cache/kali-clean/cwd"
+    # Only our own folders, and only when they are empty.
+    for d in "${OLD_FOLDERS[@]}"; do
+        [[ -L "$HOME/$d" ]] || rmdir -- "$HOME/$d" 2>/dev/null || true
+    done
+    for d in tools wordlists; do
+        [[ ! -d "$HOME/$d" ]] || kept+="${kept:+ and }~/$d"
     done
     [[ -z "$kept" ]] || warn "Files of yours are still in $kept, which kali-clean no longer uses"
 }
@@ -1004,10 +1046,7 @@ install_command_names() {
 install_github_tools() {
     local repo name script
     info 'Tools from GitHub...'
-    for repo in ShutdownRepo/targetedKerberoast micahvandeusen/gMSADumper topotam/PetitPotam Ridter/noPac \
-            cube0x0/CVE-2021-1675 dirkjanm/PKINITtools unode/firefox_decrypt urbanadventurer/username-anarchy; do
-        git_get "${repo#*/}" "$repo"
-    done
+    for repo in "${GITHUB_TOOLS[@]}"; do git_get "${repo#*/}" "$repo"; done
     while IFS=' ' read -r name script; do
         wrap "$name" /usr/bin/python3 -W ignore::SyntaxWarning "$SRC/$script"
     done <<'EOF'
@@ -1063,6 +1102,7 @@ install_evil_winrm_py() {
 install_pipx_tools() {
     have pipx || { warn 'pipx is not installed (see the APT notes); pipx tools skipped'; return 0; }
     info 'Python tools with pipx...'
+    on_system certipy-ad || on_system certipy || pipx_get certipy-ad certipy-ad
     on_system pywhisker || pipx_get pywhisker 'git+https://github.com/ShutdownRepo/pywhisker.git'
     on_system adidnsdump || pipx_get adidnsdump adidnsdump
     on_system creds || pipx_get defaultcreds-cheat-sheet defaultcreds-cheat-sheet
@@ -1088,13 +1128,14 @@ install_binaries() {
 # target_file DIR NAME FILE... — DIR/NAME in our folders is a copy of the FILE that exists
 # (a copy, because impacket-smbserver refuses links that lead out of its share).
 target_file() {
-    local dest="$KC_SHARE/$1/$2" f
+    local dest="$KC_SHARE/$1/$2" name=$2 f
     shift 2
     for f in "$@"; do
         [[ -f "$f" ]] || continue
         cp -u --preserve=timestamps -- "$f" "$dest"
         chmod 0644 -- "$dest"
     done
+    [[ -s "$dest" ]] || warn "Not found on this Kali, so \`serve\` cannot offer it: $name"
 }
 
 # What runs on a target rather than here, one flat folder per system: `serve windows` and
@@ -1190,7 +1231,7 @@ readonly -a EXPECTED_COMMANDS=(
     psexec.py ntlmrelayx.py smbserver.py mssqlclient.py hashcat john ssh2john.py hydra cewl cupp
     username-anarchy creds msfconsole searchsploit chisel ligolo-proxy sshuttle proxychains4 socat
     rlwrap penelope xfreerdp3 swaks onesixtyone snmpwalk linpeas wes uploadserver goshs git-dumper
-    firefox_decrypt clocksync
+    firefox_decrypt clocksync x86_64-w64-mingw32-gcc
 )
 
 check_commands() {
@@ -1233,7 +1274,7 @@ print_summary() {
     printf '  %-14s %s\n' 'BloodHound CE' 'bloodhound-cli install  (then http://127.0.0.1:8888)'
     printf '  %-14s %s\n' 'Wordlists' '/usr/share/wordlists/rockyou.txt, /usr/share/seclists'
     printf '  %-14s %s\n' 'VPN files' 'keep them in ~/vpn'
-    [[ ! -d "$BACKUP_DIR" ]] || printf '  %-14s %s\n' 'Old dotfiles' "${BACKUP_DIR/#$HOME/\~}"
+    [[ ! -d "$BACKUP_DIR" ]] || printf '  %-14s %s\n' 'Backup' "${BACKUP_DIR/#$HOME/\~}"
     printf '  %-14s %s\n' 'Log' "${LOG_FILE/#$HOME/\~}"
     if [[ -s "$ISSUES_FILE" ]]; then
         printf '\n%sSkipped or incomplete (the desktop works without them):%s\n' "$C_YELLOW" "$C_RESET"
@@ -1251,7 +1292,7 @@ print_summary() {
 main() {
     if (($#)); then
         case "$1" in
-            -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; return 0 ;;
+            -h|--help) sed -n '2,/^$/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; return 0 ;;
             *) die 'This installer takes no options. Run: ./install.sh' ;;
         esac
     fi

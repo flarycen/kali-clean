@@ -54,6 +54,7 @@ setopt HIST_REDUCE_BLANKS HIST_VERIFY HIST_EXPIRE_DUPS_FIRST
 # ------------------------------------------------------------------ options
 setopt AUTO_CD AUTO_PUSHD PUSHD_IGNORE_DUPS PUSHD_SILENT INTERACTIVE_COMMENTS
 setopt NO_BEEP
+PROMPT_EOL_MARK=''       # no % after output that has no newline at its end (a hash from curl)
 # URLs and arguments often contain ? [ ] *; never abort on an unmatched glob.
 unsetopt NOMATCH
 WORDCHARS=${WORDCHARS//\/}
@@ -134,7 +135,7 @@ if [[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
     source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
     ZSH_HIGHLIGHT_HIGHLIGHTERS=(main)
     typeset -gA ZSH_HIGHLIGHT_STYLES
-    for _kc_style in default unknown-token reserved-word suffix-alias global-alias comment \
+    for _kc_style in default unknown-token suffix-alias global-alias comment \
             commandseparator path_prefix globbing history-expansion command-substitution \
             command-substitution-delimiter process-substitution process-substitution-delimiter \
             back-quoted-argument back-quoted-argument-delimiter single-hyphen-option \
@@ -144,8 +145,8 @@ if [[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
             named-fd numeric-fd arithmetic-expansion; do
         ZSH_HIGHLIGHT_STYLES[$_kc_style]=bold
     done
-    for _kc_style in command hashed-command builtin function alias precommand arg0 \
-            autodirectory path; do
+    for _kc_style in command hashed-command builtin function alias reserved-word precommand \
+            arg0 autodirectory path; do
         ZSH_HIGHLIGHT_STYLES[$_kc_style]=bold,underline
     done
     unset _kc_style

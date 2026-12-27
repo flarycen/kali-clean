@@ -36,11 +36,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\vmware-hotkey-guar
 | `Print` / `Mod+Shift+P` | screenshot: select an area, `Ctrl+S` saves it to `~/Pictures/Screenshots`, `Ctrl+C` copies it |
 | `Mod+Shift+B` | wallpaper |
 | `Mod+Shift+X` | lock |
+| `Mod+arrows` | go to the window in that direction; with `Shift` it moves there |
+| `Mod+h` / `Mod+v` | the next window opens beside / below |
+| `Mod+f` / `Mod+r` | full screen / resize with the arrows, `Esc` ends it |
 | `Mod+Shift+Q` | close window |
 | `Mod+1` … `Mod+0` | workspaces; with `Shift` the window moves there |
 | `Mod+Shift+E` | log out |
 
-tmux keeps every stock `Ctrl-b` binding and adds `prefix + Alt-Shift-P` (save everything in the pane to `~/logs/tmux`), `prefix + P` (log the pane from now on) and `prefix + Ctrl-s` / `prefix + Ctrl-r` (save / restore sessions). Selecting text with the mouse copies it, straight to the host clipboard too; in copy mode `Enter` or `y` does the same.
+tmux keeps every stock binding (the prefix is `Ctrl-b`) and adds `prefix + Alt-Shift-P` (save everything in the pane to `~/logs/tmux`), `prefix + P` (log the pane from now on) and `prefix + Ctrl-s` / `prefix + Ctrl-r` (save / restore sessions). Selecting text with the mouse copies it, straight to the host clipboard too; in copy mode `Enter` or `y` does the same.
 
 | Command | |
 | --- | --- |
@@ -54,7 +57,7 @@ Tools run by typing their name, also as `name.py` where that is the usual spelli
 
 ## Look
 
-Near-black, JetBrains Mono, square 1px borders and a white border on the focused window. The prompt is just the folder you are in and a dot (red after a failed command). Typed text is white and bold, and a command or file that exists is underlined, so a typo shows before you press Enter. nmap, dig and Impacket output is coloured on what matters: open ports, hosts, hashes, passwords. In tmux every pane looks the same, and a white line marks the focused one. The top bar shows CPU, RAM, disk, VPN IP, target and time, and the desktop follows the VMware window size.
+Near-black, JetBrains Mono, square 1px borders and a white border on the focused window. The prompt is just the folder you are in and a dot (red after a failed command). Typed text is white and bold, and a command or file that exists is underlined, so a typo shows before you press Enter. nmap, dig and Impacket output is coloured on what matters: open ports, hosts, hashes, passwords. In tmux every pane looks the same, and a white line marks the focused one. The top bar shows CPU, RAM, disk, VPN IP, target and time (a click on an address copies it), and the desktop follows the VMware window size.
 
 ![Desktop](desktop.png)
 ![tmux](tmux.png)

@@ -30,7 +30,7 @@ except Exception:  # pragma: no cover - keep the bar alive without the helper
 LABEL = "#a1a1aa"
 VALUE = "#f5f5f5"
 BRIGHT = "#ffffff"
-EMPTY = "#71717a"
+EMPTY = "#8b8b95"
 
 
 def cpu_totals() -> tuple[int, int]:
