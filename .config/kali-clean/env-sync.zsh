@@ -17,79 +17,68 @@ _KC_ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/kali-clean/session.env"
 [[ -r "$_KC_ENV_HELPER" ]] && (( $+commands[python3] )) || return 0
 zmodload -F zsh/stat b:zstat 2>/dev/null || return 0
 
-typeset -g _kc_env_sig='' _kc_env_stamp=''
+typeset -g _kc_env_sig='' _kc_env_stamp='' _kc_reply=''
 
-_kc_env_eval() {
-    local output
-    output="$(python3 "$_KC_ENV_HELPER" --shell-pid "$$" "$@")" || return $?
-    [[ -n "$output" ]] && eval "$output"
+# Fingerprint of this shell's exported variables, without a subshell. The odd names, here
+# and below, are because any plain one could be a variable of yours.
+_kc_env_signature() {
+    local _kc_n
+    _kc_reply=''
+    for _kc_n in ${(ok)parameters[(R)*export*]}; do
+        case $_kc_n in
+            _|PWD|OLDPWD|SHLVL|COLUMNS|LINES|PS1) continue ;;
+        esac
+        _kc_reply+="${_kc_n}=${(P)_kc_n}"$'\0'
+    done
+}
+
+# The shared file: inode + size + mtime (it is replaced atomically).
+_kc_env_file_stamp() {
+    local -A _kc_st
+    _kc_reply=''
+    zstat -H _kc_st -- "$_KC_ENV_FILE" 2>/dev/null && _kc_reply="$_kc_st[inode]:$_kc_st[size]:$_kc_st[mtime]"
     return 0
 }
 
-# Cheap fingerprint of this shell's exported variables (no subshells).
-_kc_env_signature() {
-    local name sig=''
-    for name in ${(ok)parameters[(R)*export*]}; do
-        case $name in
-            _|PWD|OLDPWD|SHLVL|COLUMNS|LINES|PS1) continue ;;
-        esac
-        sig+="${name}=${(P)name}"$'\0'
-    done
-    REPLY=$sig
-}
-
-# Shared file identity: inode + size + mtime (it is replaced atomically).
-_kc_env_file_stamp() {
-    local -A st
-    if zstat -H st -- "$_KC_ENV_FILE" 2>/dev/null; then
-        REPLY="${st[inode]}:${st[size]}:${st[mtime]}"
-    else
-        REPLY=''
-    fi
-}
-
-_kc_env_remember() {
-    _kc_env_signature; _kc_env_sig=$REPLY
-    _kc_env_file_stamp; _kc_env_stamp=$REPLY
+# Run the helper and apply what it prints. The stamp is from before the run, so a change
+# that another shell makes meanwhile is picked up next time.
+_kc_env_eval() {
+    local _kc_out _kc_before
+    _kc_env_file_stamp; _kc_before=$_kc_reply
+    # Ctrl+C right after an export must not cut it in half.
+    _kc_out="$(trap '' INT; python3 "$_KC_ENV_HELPER" --shell-pid "$$" "$@")" || return $?
+    [[ -n "$_kc_out" ]] && eval "$_kc_out"
+    _kc_env_signature; _kc_env_sig=$_kc_reply
+    _kc_env_stamp=$_kc_before
 }
 
 _kc_env_sync() {
-    local sig stamp
-    _kc_env_signature; sig=$REPLY
-    _kc_env_file_stamp; stamp=$REPLY
-    if [[ $sig != "$_kc_env_sig" || $stamp != "$_kc_env_stamp" ]]; then
-        _kc_env_eval sync
-        _kc_env_remember
-    fi
+    _kc_env_file_stamp
+    [[ $_kc_reply == "$_kc_env_stamp" ]] && _kc_env_signature && [[ $_kc_reply == "$_kc_env_sig" ]] \
+        || _kc_env_eval sync
     return 0
 }
 
 persistenv() {
-    local force='' name value
+    local _kc_force=''
     if [[ ${1:-} == --force ]]; then
-        force='--force'
+        _kc_force='--force'
         shift
     fi
-    name=${1:-}
-    if [[ -z "$name" ]]; then
+    if [[ -z "${1:-}" ]]; then
         print -u2 'usage: persistenv [--force] NAME [VALUE]'
         return 2
     fi
-    if (( $# >= 2 )); then
-        value=$2
-    elif (( ${+parameters[$name]} )); then
-        value="${(P)name}"
-    else
-        print -u2 "'$name' is not set; provide a value."
+    if (( $# < 2 && ! ${+parameters[$1]} )); then
+        print -u2 "'$1' is not set; provide a value."
         return 2
     fi
-    _kc_env_eval set ${force:+--force} "$name" "$value" && _kc_env_remember
+    _kc_env_eval set ${_kc_force:+--force} "$1" "${2-${(P)1}}"
 }
 
 unpersistenv() {
-    local name=${1:-}
-    [[ -n "$name" ]] || { print -u2 'usage: unpersistenv NAME'; return 2; }
-    python3 "$_KC_ENV_HELPER" --shell-pid "$$" unpersist "$name" && _kc_env_remember
+    [[ -n "${1:-}" ]] || { print -u2 'usage: unpersistenv NAME'; return 2; }
+    _kc_env_eval unpersist "$1"
 }
 
 persistedenv() {
@@ -100,7 +89,6 @@ persistedenv() {
 _kc_env_start() {
     add-zsh-hook -d precmd _kc_env_start
     _kc_env_eval init
-    _kc_env_remember
     add-zsh-hook precmd _kc_env_sync
     add-zle-hook-widget line-finish _kc_env_sync
 }

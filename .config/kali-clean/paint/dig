@@ -1,4 +1,4 @@
-# kali-clean: dig colours for grcat. Records and the answer status; comments dim.
+# dig colours (see paint.py). Records and the answer status; comments dim.
 regexp=^;.*$
 colours=dark
 -

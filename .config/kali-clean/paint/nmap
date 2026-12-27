@@ -1,4 +1,4 @@
-# kali-clean: nmap colours for grcat. Only what matters gets colour: the host, open
+# nmap colours (see paint.py). Only what matters gets colour: the host, open
 # ports (green), filtered (yellow), closed (red), findings in script output; the
 # rest stays as nmap prints it. Later rules win where they overlap.
 regexp=^(Starting Nmap|Nmap done:|Read data files from:|Service detection performed|OS detection performed|Not shown:|All \d+ scanned ports|PORT\s+STATE\s+SERVICE).*$

@@ -1,4 +1,4 @@
-# kali-clean: Impacket colours for grcat. Markers, loot (hashes, cleartext passwords)
+# Impacket colours (see paint.py). Markers, loot (hashes, cleartext passwords)
 # and account names stand out; everything else stays as Impacket prints it.
 regexp=^Impacket v\S+ - Copyright.*$
 colours=dark

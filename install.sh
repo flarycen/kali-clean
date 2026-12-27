@@ -67,7 +67,7 @@ readonly -a DESKTOP_PACKAGES=(
     zsh-autosuggestions zsh-syntax-highlighting fzf zoxide bat fd-find ripgrep eza btop
     neovim tree pv ansifilter python-is-python3 zip 7zip xxd
     openvpn wireguard-tools network-manager-openvpn network-manager-openvpn-gnome
-    bind9-dnsutils whois traceroute net-tools tcpdump faketime ntpsec-ntpdate ruby grc
+    bind9-dnsutils whois traceroute net-tools tcpdump faketime ntpsec-ntpdate ruby
 )
 
 # Kali's own default toolset first; it covers much of what the list below names.
@@ -396,8 +396,8 @@ install_window_manager() {
         ok 'Window manager: i3'
         return 0
     fi
-    die "i3 cannot be installed without removing other packages (${APT_REASON:-install failed}).
-    Nothing was removed. Bring Kali up to date first, then run ./install.sh again:
+    die "i3 could not be installed (${APT_REASON:-see the messages above}). Nothing was removed.
+    Check your network and bring Kali up to date, then run ./install.sh again:
         sudo apt update && sudo apt full-upgrade -y && sudo reboot"
 }
 
@@ -436,6 +436,8 @@ preflight_packages() {
     [[ "$APT_REASON" == 'would remove: '* ]] || return 0
 
     upgrades="$(LC_ALL=C apt-get -s -q dist-upgrade 2>/dev/null | grep -c '^Inst ' || true)"
+    # Nothing waiting: then it is a package of yours that conflicts with one of ours.
+    [[ "${upgrades:-0}" != 0 ]] || return 0
     printf '\n%s[!] Your Kali is behind its repository%s (%s upgrade(s) waiting).\n' "$C_YELLOW" "$C_RESET" "${upgrades:-?}"
     printf '    Some new packages need newer versions of what is installed, so APT would\n'
     printf '    have to remove packages to add them. kali-clean never does that: those\n'
@@ -524,7 +526,7 @@ backup_path() {
 }
 
 # put SRC DST — install one file of the build. A different one that is there is backed up
-# first; a link (dotfiles repository) is replaced, not written through.
+# first; a file that is a link (dotfiles repository) is replaced, not written through.
 put() {
     local mode=0644
     [[ -x "$1" ]] && mode=0755
@@ -718,7 +720,7 @@ merge_user_js() {
         cat "$SCRIPT_DIR/.config/firefox/user.js"
         printf '// <<< kali-clean\n'
     } >> "$tmp"
-    install -m 0644 -- "$tmp" "$target"
+    put "$tmp" "$target"
     rm -f -- "$tmp"
 }
 
@@ -767,7 +769,7 @@ install_firefox() {
     for slug in foxyproxy-standard wappalyzer cookie-editor; do
         if curl -fsSL --retry 3 --connect-timeout 20 -o "$tmp/$slug.xpi" \
             "https://addons.mozilla.org/firefox/downloads/latest/$slug/latest.xpi"; then
-            id="$(xpi_id "$tmp/$slug.xpi")"
+            id="$(xpi_id "$tmp/$slug.xpi" || true)"
             if [[ -n "$id" ]]; then
                 mv -- "$tmp/$slug.xpi" "$tmp/$id.xpi"
                 xpis+=("$tmp/$id.xpi")
@@ -820,8 +822,9 @@ fetch() {
     local -a newer=()
     [[ -s "$file" ]] && newer=(-z "$file")
     tmp="$(mktemp -- "${file%/*}/.download.XXXXXX")"
+    # A login page or proxy may answer with a web page instead.
     if curl -fsSL --retry 3 --connect-timeout 20 -R "${newer[@]}" -o "$tmp" -- "$url" 2>/dev/null \
-            && [[ -s "$tmp" ]]; then
+            && [[ -s "$tmp" ]] && ! head -c 300 -- "$tmp" | grep -qaiE '<(!doctype )?html'; then
         chmod 0644 -- "$tmp"
         mv -f -- "$tmp" "$file"
     else
@@ -959,7 +962,7 @@ tidy_home() {
         rm -rf -- "${HOME:?}/$d" 2>/dev/null || sudo rm -rf -- "${HOME:?}/$d"
     done
     for d in "${OLD_LINKS[@]}"; do
-        [[ ! -L "$HOME/$d" ]] || rm -f -- "$HOME/$d"
+        [[ "$(readlink -- "$HOME/$d")" != @(/usr/share/*|"$t"/*) ]] || rm -f -- "$HOME/$d"
     done
     for d in "${OLD_FILES[@]}"; do rm -f -- "$HOME/$d"; done
     rm -f -- "$t"/windows/PingCastle/PingCastle_[0-9]*.zip "$t"/pivot/SocksOverRDP/SocksOverRDP*x{86,64}.zip
@@ -973,7 +976,7 @@ tidy_home() {
     fi
     backup_path "$t/README.txt"
     rm -f -- "$t/README.txt" "$HOME/.config/kali-clean/clipcheck.py"
-    rm -rf -- "$HOME/.cache/kali-clean/cwd"
+    rm -rf -- "$HOME/.cache/kali-clean/cwd" "$MANAGED_BIN/dl" "$STATE_DIR/releases"
     # Only our own folders, and only when they are empty.
     for d in "${OLD_FOLDERS[@]}"; do
         [[ -L "$HOME/$d" ]] || rmdir -- "$HOME/$d" 2>/dev/null || true
@@ -1282,9 +1285,9 @@ print_summary() {
     fi
     if ((BLOCKED_TOTAL > 0)); then
         printf '\n%s%s package(s) were skipped because installing them would have removed\n' "$C_YELLOW" "$BLOCKED_TOTAL"
-        printf 'packages you have (Kali is behind its repository). To add them:%s\n' "$C_RESET"
+        printf 'packages you have. If Kali is behind its repository, this adds them:%s\n' "$C_RESET"
         printf '    sudo apt update && sudo apt full-upgrade -y && sudo reboot\n'
-        printf '    then run ./install.sh again (it only adds what is missing).\n'
+        printf '    then run ./install.sh again.\n'
     fi
 }
 

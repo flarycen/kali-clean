@@ -12,8 +12,8 @@ path=(
     "$HOME/.local/share/kali-clean/bin"
     "$HOME/go/bin"
     "$HOME/.cargo/bin"
+    $path       # before the system's: a virtualenv stays in front of it
     /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /sbin /bin
-    $path
 )
 export PATH
 
@@ -93,13 +93,15 @@ bindkey '^[[F' end-of-line
 bindkey '^[OF' end-of-line
 bindkey '^[[4~' end-of-line
 bindkey '^[[3~' delete-char
+bindkey '^[[5~' beginning-of-buffer-or-history
+bindkey '^[[6~' end-of-buffer-or-history
 bindkey '^[[3;5~' kill-word
 bindkey '^H' backward-kill-word
 bindkey '^[[Z' reverse-menu-complete
 
 # Esc Esc: toggle "sudo " at the start of the line (or of the last command).
 _kc_sudo_toggle() {
-    [[ -z $BUFFER ]] && BUFFER="$(fc -ln -1)"
+    [[ -z $BUFFER ]] && BUFFER=$history[$((HISTCMD - 1))]
     if [[ $BUFFER == sudo\ * ]]; then
         BUFFER="${BUFFER#sudo }"
     else
@@ -185,8 +187,9 @@ _kc_forget_history() {
 
 # Another shell cleared the history since this one last looked: forget it here too.
 _kc_hist_sync() {
-    local token=''
-    [[ -r $_KC_HIST_MARK ]] && token="$(<$_KC_HIST_MARK)"
+    local token
+    [[ -r $_KC_HIST_MARK ]] || return 0
+    token="$(<$_KC_HIST_MARK)"
     [[ $token == "$_kc_hist_token" ]] && return 0
     _kc_hist_token=$token
     _kc_forget_history
@@ -195,7 +198,7 @@ add-zsh-hook precmd _kc_hist_sync
 
 # USR1 comes from the shell that cleared it: an empty prompt starts anew, which runs the
 # hook above. A shell that is busy or has text typed gets there with its next prompt.
-TRAPUSR1() { zle && [[ -z $BUFFER ]] && return 1000; return 0 }
+TRAPUSR1() { zle && [[ -z $BUFFER && $CONTEXT == start ]] && return 1000; return 0 }
 
 clear() {
     if [[ "$*" != 'reverse history' ]]; then
@@ -203,7 +206,7 @@ clear() {
         return
     fi
     local pid
-    [[ -n $HISTFILE ]] && : >| "$HISTFILE"
+    : >| "${HISTFILE:-$HOME/.zsh_history}"
     _kc_forget_history
     mkdir -p -- "${_KC_HIST_MARK:h}"
     _kc_hist_token="$EPOCHSECONDS.$$.$RANDOM"
@@ -241,12 +244,12 @@ _kc_info() { python3 "$HOME/.config/kali-clean/kcinfo.py" "$@" }
 vpnip()   { _kc_info vpn }
 copyvpn() { _kc_info copy vpn && print -r -- "copied $(_kc_info vpn)" }
 
-# sudo: also find kali-clean's ~/.local/bin commands (sudo ntlmrelayx.py, sudo smbserver.py).
+# sudo: also find kali-clean's ~/.local/bin commands (sudo ntlmrelayx.py, sudo smbserver.py),
+# and give nmap its colours.
 sudo() {
     local resolved
-    # sudo nmap ... gets nmap's colours too (see "coloured output").
-    if [[ ${1-} == nmap ]] && (( $+functions[nmap] )); then
-        _kc_paint "$_KC_PAINT/nmap" command sudo stdbuf -oL nmap "${@:2}"
+    if [[ ${1-} == nmap && -x $_KC_PAINT ]]; then
+        command sudo -- "$_KC_PAINT" "$@"
         return
     fi
     if (( $# )) && [[ $1 != -* ]]; then
@@ -260,69 +263,43 @@ sudo() {
 }
 
 # ------------------------------------------------------------------ coloured output
-# nmap, dig and Impacket's one-shot tools get colour on the parts that matter: hosts,
-# open/filtered/closed ports, findings, hashes, cleartext passwords, [+] [-] [*]. The
-# rules are in ~/.config/kali-clean/paint. Only when the output goes to the terminal:
-# piped or redirected output is untouched, the exit code is the tool's own, and
-# interactive tools (psexec, wmiexec, smbclient, mssqlclient, ntlmrelayx) are never
-# wrapped. `command nmap ...` runs a tool without the colours.
-_KC_PAINT="$HOME/.config/kali-clean/paint"
-_kc_paint() {   # _kc_paint RULES COMMAND [ARGS...]
-    local rules=$1
-    shift
-    if [[ ! -t 1 || ! -r $rules ]] || (( ! $+commands[grcat] )); then
-        "$@"
-        return
-    fi
-    # The colouriser ignores Ctrl+C, so the tool decides how to stop and nothing is lost.
-    PYTHONUNBUFFERED=1 "$@" | ( trap '' INT; PYTHONIOENCODING=utf-8:surrogateescape exec grcat "$rules" )
-    return $pipestatus[1]
-}
-if (( $+commands[grcat] )); then
-    (( $+commands[nmap] )) && nmap() { _kc_paint "$_KC_PAINT/nmap" command stdbuf -oL nmap "$@" }
-    (( $+commands[dig] )) && dig() { _kc_paint "$_KC_PAINT/dig" command dig "$@" }
+# nmap, dig and Impacket's one-shot tools get colour on what matters: hosts, open, filtered
+# and closed ports, findings, hashes, cleartext passwords, [+] [-]. The rules are in
+# ~/.config/kali-clean/paint. Interactive tools (psexec, smbclient, mssqlclient ...) are
+# left alone, and so is output to a file or a pipe. `command nmap ...` runs it plain.
+_KC_PAINT="$HOME/.config/kali-clean/paint.py"
+if [[ -x $_KC_PAINT ]]; then
     () {
         local tool name
+        for name in nmap dig; do (( $+commands[$name] )) && alias $name="$_KC_PAINT $name"; done
         for tool in GetUserSPNs GetNPUsers secretsdump lookupsid getTGT getST findDelegation \
                     GetADUsers GetADComputers dacledit owneredit rbcd addcomputer changepasswd \
                     ticketer samrdump; do
             for name in $tool $tool.py ${tool:l} impacket-$tool; do
-                (( $+commands[$name] )) || continue
-                functions[$name]="_kc_paint \"\$_KC_PAINT/impacket\" command $name \"\$@\""
+                (( $+commands[$name] )) && alias $name="$_KC_PAINT $name"
             done
         done
     }
+    compdef _precommand paint.py    # Tab completes nmap's own options
 fi
 
 # serve [DIR] [PORT]  HTTP server with ready-to-paste download lines for the VPN IP.
 # serve windows, serve linux: the files kali-clean keeps for targets.
 serve() {
-    local dir="${1:-.}" port="${2:-8000}" host f
+    local dir="${1:-.}" port="${2:-8000}" host f url
     [[ $dir == (windows|linux) && ! -d $dir ]] && dir="$HOME/.local/share/kali-clean/$dir"
     [[ -d $dir ]] || { print -u2 -r -- "serve: not a directory: $dir"; return 1; }
     host="$(_kc_info vpn)"; host="${host:-127.0.0.1}"
     for f in "$dir"/*(N-.[1,40]:t); do
+        url="http://$host:$port/${f// /%20}"
         case ${f:l} in
-            *.exe|*.dll|*.ps1|*.bat) print -r -- "  iwr http://$host:$port/$f -OutFile $f" ;;
-            *)                       print -r -- "  wget http://$host:$port/$f" ;;
+            *.exe|*.dll|*.ps1|*.bat) print -r -- "  iwr ${(q-)url} -OutFile ${(q-)f}" ;;
+            *)                       print -r -- "  wget ${(q-)url}" ;;
         esac
     done
     print -r -- "serving ${dir/#$HOME/~} on http://$host:$port/ (Ctrl+C stops)"
     (cd -- "$dir" && python3 -m http.server "$port" >/dev/null)     # the requests go to stderr
 }
-
-# addhost IP NAME...  append to /etc/hosts (asks for sudo), skips duplicates.
-addhost() {
-    (( $# >= 2 )) || { print -u2 'usage: addhost 10.0.20.10 dc01.corp.local corp.local'; return 2; }
-    local line="$*"
-    if grep -qxF -- "$line" /etc/hosts; then
-        print -r -- "already present: $line"
-    else
-        print -r -- "$line" | command sudo tee -a /etc/hosts >/dev/null && print -r -- "added: $line"
-    fi
-}
-
-mkcd() { mkdir -p -- "$1" && cd -- "$1" }
 
 extract() {
     local f
@@ -334,7 +311,7 @@ extract() {
             *.tar.xz|*.txz)   tar -xJf "$f" ;;
             *.tar.zst)        tar --zstd -xf "$f" ;;
             *.tar)            tar -xf "$f" ;;
-            *.zip|*.jar)      unzip -o "$f" ;;
+            *.zip|*.jar)      unzip "$f" ;;
             *.7z)             7z x "$f" ;;
             *.rar)            7z x "$f" ;;
             *.gz)             gunzip -k "$f" ;;
