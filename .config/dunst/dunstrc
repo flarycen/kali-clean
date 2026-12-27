@@ -4,9 +4,9 @@
     monitor = 0
     follow = mouse
     width = 360
-    height = 140
+    height = (0, 140)
     origin = top-right
-    offset = 12x40
+    offset = (12, 40)
     notification_limit = 5
     progress_bar = true
     progress_bar_height = 4

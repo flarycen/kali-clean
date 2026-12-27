@@ -19,20 +19,19 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
-from typing import Dict, Iterable, Set
+from typing import Dict, Set
 
-CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "kali-clean"
+CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "kali-clean"
 PERSIST_FILE = CONFIG_DIR / "session.env"
 LOCK_FILE = CONFIG_DIR / ".session.env.lock"
-RUNTIME_BASE = Path(os.environ.get("XDG_RUNTIME_DIR", Path.home() / ".cache")) / "kali-clean" / "env-sync"
+RUNTIME_BASE = Path(os.environ.get("XDG_RUNTIME_DIR") or Path.home() / ".cache") / "kali-clean" / "env-sync"
 
 TRANSIENT_EXACT = {
     "PATH", "HOME", "USER", "LOGNAME", "SHELL", "PWD", "OLDPWD", "SHLVL", "_",
     "TERM", "TERM_PROGRAM", "COLORTERM", "DISPLAY", "WAYLAND_DISPLAY", "WINDOWID",
     "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "TMUX", "TMUX_PANE", "STY",
     "DESKTOP_SESSION", "GDMSESSION", "SESSION_MANAGER", "LS_COLORS", "LESSOPEN",
-    "LESSCLOSE",
+    "LESSCLOSE", "VIRTUAL_ENV", "VIRTUAL_ENV_PROMPT", "PS1",
 }
 TRANSIENT_PREFIXES = ("XDG_", "SSH_")
 SENSITIVE_FRAGMENTS = ("PASSWORD", "PASSWD", "TOKEN", "SECRET", "COOKIE", "API_KEY", "PRIVATE_KEY")
@@ -74,7 +73,7 @@ def atomic_json(path: Path, data, mode: int = 0o600) -> None:
     try:
         os.fchmod(fd, mode)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, ensure_ascii=False, sort_keys=True, indent=2)
+            json.dump(data, fh, sort_keys=True, indent=2)
             fh.write("\n")
             fh.flush()
             os.fsync(fh.fileno())
@@ -130,10 +129,9 @@ def update_tmux_unset(name: str) -> None:
 
 
 def cleanup_runtime() -> None:
-    cutoff = time.time() - (7 * 24 * 60 * 60)
     for path in RUNTIME_BASE.glob("*.json"):
         try:
-            if path.stat().st_mtime < cutoff:
+            if not os.path.exists(f"/proc/{path.name.split('.')[0]}"):
                 path.unlink()
         except OSError:
             pass
@@ -151,7 +149,7 @@ def load_persistent() -> Dict[str, str]:
     data = read_json(PERSIST_FILE, {})
     if not isinstance(data, dict):
         return {}
-    return {str(k): str(v) for k, v in data.items() if valid_name(str(k))}
+    return {str(k): str(v) for k, v in data.items() if valid_name(str(k)) and str(k) not in TRANSIENT_EXACT}
 
 
 def cmd_init(shell_pid: str) -> int:
@@ -159,12 +157,10 @@ def cmd_init(shell_pid: str) -> int:
     cleanup_runtime()
     baseline_file, state_file = shell_files(shell_pid)
 
-    # Capture environment BEFORE applying persisted user variables.
-    baseline_names = sorted(os.environ.keys())
-    atomic_json(baseline_file, baseline_names)
-
     with locked_file() as lock:
         persistent = load_persistent()
+        # What this shell inherited, apart from shared variables (tmux passes those on too).
+        atomic_json(baseline_file, sorted(set(os.environ) - set(persistent)))
         atomic_json(state_file, {"last": persistent, "ignored": []})
     del lock
 
@@ -212,6 +208,8 @@ def cmd_sync(shell_pid: str) -> int:
         new_last = dict(last)
 
         for name in tracked:
+            if name in ignored:         # unpersistenv: this shell keeps its own value to itself
+                continue
             local_exists = name in current
             remote_exists = name in remote
             last_exists = name in last
@@ -220,7 +218,7 @@ def cmd_sync(shell_pid: str) -> int:
                 local_changed = (not local_exists) or current[name] != last[name]
                 remote_changed = (not remote_exists) or remote[name] != last[name]
             else:
-                local_changed = local_exists
+                local_changed = local_exists and name not in baseline
                 remote_changed = remote_exists
 
             # Changes made in this shell take precedence over a simultaneous remote update.
@@ -228,30 +226,26 @@ def cmd_sync(shell_pid: str) -> int:
                 if local_exists:
                     final[name] = current[name]
                     new_last[name] = current[name]
-                    ignored.discard(name)
                     tmux_sets.append((name, current[name]))
                 else:
                     final.pop(name, None)
                     new_last.pop(name, None)
-                    ignored.discard(name)
                     tmux_unsets.append(name)
             elif remote_changed:
                 if remote_exists:
                     shell_actions.append(shell_export(name, remote[name]))
                     new_last[name] = remote[name]
-                    ignored.discard(name)
                     tmux_sets.append((name, remote[name]))
                 else:
                     shell_actions.append(shell_unset(name))
                     new_last.pop(name, None)
-                    ignored.discard(name)
                     tmux_unsets.append(name)
             elif remote_exists:
                 new_last[name] = remote[name]
 
         # Auto-discover exported variables created by the user after startup.
         for name, value in current.items():
-            if name in baseline or name in new_last or name in ignored:
+            if name in baseline or name in tracked or name in ignored:
                 continue
             if not valid_name(name) or auto_blocked(name):
                 continue
@@ -267,7 +261,6 @@ def cmd_sync(shell_pid: str) -> int:
             except OSError:
                 pass
 
-        atomic_json(state_file, {"last": new_last, "ignored": sorted(ignored)})
     del lock
 
     for name, value in tmux_sets:
@@ -276,6 +269,9 @@ def cmd_sync(shell_pid: str) -> int:
         update_tmux_unset(name)
     for action in shell_actions:
         print(action)
+    sys.stdout.flush()
+    # Last: a Ctrl+C before this line only means the same sync runs again.
+    atomic_json(state_file, {"last": new_last, "ignored": sorted(ignored)})
     return 0
 
 
@@ -349,6 +345,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(errors="surrogateescape")
     args = build_parser().parse_args()
     try:
         if args.command == "init":

@@ -286,7 +286,7 @@ namespace KaliClean
                     Application.EnableVisualStyles();
                     try { Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); }
                     catch (InvalidOperationException) { }
-                    // Never put up an error dialog in the middle of an exam; log it instead.
+                    // Never put up an error dialog; log it instead.
                     Application.ThreadException += delegate(object sender, ThreadExceptionEventArgs e)
                     {
                         Log(e.Exception.ToString());

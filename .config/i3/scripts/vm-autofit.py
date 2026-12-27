@@ -1,24 +1,15 @@
 #!/usr/bin/env python3
-"""Dynamic resolution for i3 in VMware (kali-clean).
+"""Dynamic resolution for i3 in a VM (kali-clean).
 
-VMware's "Autofit Guest" sends the window size to open-vm-tools, which hands it
-to the vmwgfx kernel driver. The X server then marks that size as the preferred
-mode of the virtual output (Virtual-1) and leaves switching to it to the
-desktop. GNOME and KDE do that, and so did the old vmware X driver, but Debian
-dropped that driver from testing in 2025, so Kali now uses the generic
-modesetting driver and i3 never switches: the guest stays at 1280x800.
+VMware sends the window size to the guest's vmwgfx driver, and the X server marks
+it as the preferred mode of the virtual output. Switching to it is the desktop's
+job: GNOME and KDE do it, i3 does not, so the guest would stay at 1280x800.
 
-This watcher does what those desktops do. It waits for RandR change events and,
-whenever the preferred mode of a virtual output changes, switches to it with
-xrandr and redraws the wallpaper. It only touches outputs that carry the
-"hotplug_mode_update" property, which only virtual GPUs expose, so real monitors
-are never changed. A resolution you set yourself stays until VMware asks for a
-new size. User-level only: no root, no system files.
-
-  vm-autofit.py              watch (started by i3; one instance per display)
-  vm-autofit.py --once       switch to the size VMware asks for now, then exit
-  vm-autofit.py --status     show what the X server reports
-  vm-autofit.py --self-test  check the parser and the decisions, then exit
+This watcher waits for RandR events and, whenever the preferred mode of a virtual
+output changes, switches to it with xrandr and redraws the wallpaper. Only virtual
+GPUs have the "hotplug_mode_update" property it looks for, so real monitors are
+never touched, and it exits at once where there is none. A resolution you set
+yourself stays until the window size changes. Started by i3, one per display.
 """
 
 import ctypes
@@ -251,7 +242,6 @@ def x_events():
     xrr.XRRQueryExtension.argtypes = [vp, ctypes.POINTER(ci), ctypes.POINTER(ci)]
     xrr.XRRQueryExtension.restype = ci
     xrr.XRRSelectInput.argtypes, xrr.XRRSelectInput.restype = [vp, ul, ci], None
-    xrr.XRRUpdateConfiguration.argtypes, xrr.XRRUpdateConfiguration.restype = [vp], ci
     io_error_handler = ctypes.CFUNCTYPE(ci, vp)
     x11.XSetIOErrorHandler.argtypes, x11.XSetIOErrorHandler.restype = [io_error_handler], vp
     # The X session ended: leave quietly. Kept referenced for the process lifetime.
@@ -275,9 +265,7 @@ def x_events():
         while x11.XPending(dpy) > 0:
             x11.XNextEvent(dpy, event)
             kind = kind_of[0] - base.value
-            if kind == 0:               # RRScreenChangeNotify
-                xrr.XRRUpdateConfiguration(event)
-            if kind in (0, 1):          # ... or RRNotify (crtc, output, property)
+            if kind in (0, 1):          # RRScreenChangeNotify, RRNotify (crtc, output, property)
                 got = True
         return got
 
@@ -300,8 +288,8 @@ def watch():
         return 0                        # real hardware, or a driver that resizes by itself
     trim_log()
     log('watching %s' % ', '.join(o.name for o in outputs if o.virtual and o.connected))
+    events = x_events()                 # first, so a resize during the first step is not missed
     seen = step({}, probe=True)         # the size VMware asked for before i3 started
-    events = x_events()
     if events is None:
         log('cannot listen for display changes (libX11/libXrandr); sized once only')
         return 1
@@ -320,126 +308,8 @@ def watch():
         select.select([fd], [], [], None if due is None else due - now)
 
 
-def once():
-    try:
-        outputs = query(probe=True)
-    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
-        print('vm-autofit: cannot read the display layout: %s' % exc, file=sys.stderr)
-        return 1
-    if not any(o.virtual for o in outputs):
-        print('No virtual display output here: nothing to do.')
-        return 0
-    args, wanted = plan(outputs, {})
-    if not args:
-        print('Already at the size VMware asks for (%s).' % ', '.join('%dx%d' % s for s in wanted.values()))
-        return 0
-    if not apply(args):
-        print('xrandr failed; see %s' % LOG_FILE, file=sys.stderr)
-        return 1
-    refresh_wallpaper()
-    print('Resized to %s.' % ', '.join('%dx%d' % s for s in wanted.values()))
-    return 0
-
-
-def status():
-    try:
-        outputs = query(probe=True)
-    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
-        print('vm-autofit: cannot read the display layout: %s' % exc, file=sys.stderr)
-        return 1
-    virtual = [o for o in outputs if o.virtual]
-    if not virtual:
-        print('No virtual display output (no "%s" property): the X driver resizes by itself,\n'
-              'or this is not a VM. vm-autofit has nothing to do here.' % VIRTUAL_PROP)
-        return 0
-    print('%-12s %-13s %-17s %s' % ('output', 'state', 'current', 'VMware asks for'))
-    for o in virtual:
-        cur = '%dx%d+%d+%d' % o.geometry if o.geometry else 'off'
-        want = '%dx%d' % o.preferred if o.preferred else '-'
-        print('%-12s %-13s %-17s %s' % (o.name, 'connected' if o.connected else 'disconnected', cur, want))
-    fd = take_lock()
-    if fd is None:
-        print('\nwatcher: running')
-    else:
-        os.close(fd)
-        print('\nwatcher: not running (start it with: i3-msg restart)')
-    print('If "VMware asks for" does not change when you resize the window, VMware is not sending\n'
-          'sizes: enable View > Autosize > Autofit Guest and check that open-vm-tools is running.')
-    return 0
-
-
-_SAMPLE = (
-    'Screen 0: minimum 1 x 1, current 1280 x 800, maximum 16384 x 16384\n'
-    'Virtual-1 connected primary 1280x800+0+0 (normal left inverted right x axis y axis) 0mm x 0mm\n'
-    '\thotplug_mode_update: 1 \n\t\trange: (0, 1)\n'
-    '\tsuggested Y: 0 \n\t\trange: (0, -1)\n'
-    '\tsuggested X: 0 \n\t\trange: (0, -1)\n'
-    '\tCTM: 0 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 \n\t\t0 1 \n'
-    '   2555x1372     59.97 +\n'
-    '   3840x2400     59.97  \n'
-    '   1280x800      59.81* \n'
-    'Virtual-2 disconnected (normal left inverted right x axis y axis)\n'
-    '\thotplug_mode_update: 1 \n\t\trange: (0, 1)\n'
-)
-
-_TWO = (
-    'Screen 0: minimum 1 x 1, current 1280 x 800, maximum 16384 x 16384\n'
-    'Virtual-1 connected primary 1280x800+0+0 (normal left inverted right x axis y axis) 0mm x 0mm\n'
-    '\thotplug_mode_update: 1 \n\tsuggested X: 0 \n\tsuggested Y: 0 \n'
-    '   2555x1372     59.97 +\n'
-    '   1280x800      59.81* \n'
-    'Virtual-2 connected (normal left inverted right x axis y axis)\n'
-    '\thotplug_mode_update: 1 \n\tsuggested X: 2555 \n\tsuggested Y: 0 \n'
-    '   1920x1080     60.00 +\n'
-)
-
-
-def self_test():
-    outs = parse(_SAMPLE)
-    v1 = outs[0]
-    assert [o.name for o in outs] == ['Virtual-1', 'Virtual-2'], outs
-    assert v1.connected and v1.primary and v1.virtual and not outs[1].connected
-    assert v1.geometry == (1280, 800, 0, 0) and v1.preferred == (2555, 1372), (v1.geometry, v1.preferred)
-    assert v1.props['suggested X'] == '0' and outs[1].geometry is None
-    # First look: switch to the size VMware asks for.
-    args, seen = plan(outs, {})
-    assert args == ['--output', 'Virtual-1', '--auto', '--pos', '0x0'], args
-    assert seen == {'Virtual-1': (2555, 1372)}, seen
-    # Same request again (e.g. after a size picked by hand): leave it alone.
-    assert plan(outs, seen) == (None, seen)
-    # Already there: nothing to do.
-    there = parse(_SAMPLE.replace('59.97 +', '59.97*+').replace('59.81* ', '59.81  ')
-                  .replace('1280x800+0+0', '2555x1372+0+0'))
-    assert plan(there, {}) == (None, {'Virtual-1': (2555, 1372)})
-    # Real monitors are never touched.
-    assert plan(parse(_SAMPLE.replace('hotplug_mode_update', 'non-desktop')), {})[0] is None
-    # Two VMware monitors: the suggested offsets place them, else left to right.
-    two = parse(_TWO)
-    args, _ = plan(two, {})
-    assert args == ['--output', 'Virtual-1', '--auto', '--pos', '0x0',
-                    '--output', 'Virtual-2', '--auto', '--pos', '2555x0'], args
-    args, _ = plan(parse(_TWO.replace('suggested X: 2555', 'suggested X: 0')), {})
-    assert args[-2:] == ['--pos', '2555x0'], args
-    # A removed VMware monitor that is still on gets switched off.
-    gone = parse(_SAMPLE.replace('Virtual-2 disconnected (', 'Virtual-2 disconnected 1024x768+2555+0 ('))
-    args, _ = plan(gone, {'Virtual-1': (2555, 1372), 'Virtual-2': (1024, 768)})
-    assert args[-3:] == ['--output', 'Virtual-2', '--off'], args
-    print('vm-autofit self-test: ok')
-    return 0
-
-
-def main(argv):
-    if len(argv) == 1:
-        return watch()
-    cmd = {'--once': once, '--status': status, '--self-test': self_test}.get(argv[1])
-    if cmd is None or len(argv) > 2:
-        print('usage: vm-autofit.py [--once | --status | --self-test]', file=sys.stderr)
-        return 2
-    return cmd()
-
-
 if __name__ == '__main__':
     try:
-        sys.exit(main(sys.argv))
+        sys.exit(watch())
     except KeyboardInterrupt:
         sys.exit(130)

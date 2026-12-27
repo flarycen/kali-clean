@@ -1,4 +1,5 @@
-/* kali-clean — near-black surfaces on top of Adwaita-dark (Thunar, dialogs). */
+/* kali-clean — near-black on top of Adwaita-dark (Thunar, dialogs). White marks what has
+ * the focus or is switched on; nothing is blue. */
 @define-color theme_bg_color #0a0a0a;
 @define-color theme_base_color #060606;
 @define-color theme_fg_color #f5f5f5;
@@ -7,7 +8,7 @@
 @define-color theme_selected_fg_color #ffffff;
 @define-color borders #1f1f1f;
 
-window, dialog, .background {
+window, dialog, .background, notebook, notebook > stack:not(:only-child) {
     background-color: #0a0a0a;
     color: #f5f5f5;
 }
@@ -18,7 +19,8 @@ window, dialog, .background {
     color: #f5f5f5;
 }
 
-headerbar, .titlebar, menubar, toolbar, .toolbar, statusbar, .statusbar {
+headerbar, .titlebar, menubar, toolbar, .toolbar, statusbar, .statusbar,
+notebook > header, treeview.view header button, actionbar > revealer > box {
     background-color: #0a0a0a;
     background-image: none;
     border-color: #1f1f1f;
@@ -26,15 +28,10 @@ headerbar, .titlebar, menubar, toolbar, .toolbar, statusbar, .statusbar {
 }
 
 .view:selected, iconview:selected, treeview:selected, list row:selected,
-placessidebar row:selected, .sidebar row:selected, row:selected {
+placessidebar row:selected, .sidebar row:selected, row:selected,
+selection, entry selection, label selection, textview text selection, calendar:selected {
     background-color: #3f3f46;
     color: #ffffff;
-}
-
-entry {
-    background-color: #060606;
-    border-color: #1f1f1f;
-    color: #f5f5f5;
 }
 
 menu, .menu, popover, popover > contents, .popover {
@@ -42,7 +39,73 @@ menu, .menu, popover, popover > contents, .popover {
     border-color: #1f1f1f;
 }
 
-paned > separator {
+entry, spinbutton:not(.vertical) {
+    background-color: #060606;
+    border-color: #3f3f46;
+    color: #f5f5f5;
+}
+
+entry:focus, spinbutton:focus:not(.vertical) {
+    border-color: #ffffff;
+    box-shadow: none;
+}
+
+button {
+    background-color: #0a0a0a;
+    background-image: none;
+    border-color: #3f3f46;
+    box-shadow: none;
+    color: #f5f5f5;
+    text-shadow: none;
+}
+
+button:hover, button:checked, button:active {
     background-color: #1f1f1f;
     background-image: none;
+}
+
+button:focus, button.suggested-action {
+    border-color: #ffffff;
+}
+
+button:disabled {
+    color: #71717a;
+}
+
+button.flat, headerbar button, toolbar button, placessidebar button {
+    background-color: transparent;
+    border-color: transparent;
+}
+
+notebook > header > tabs > tab, notebook > header > tabs > tab:hover {
+    box-shadow: none;
+}
+
+notebook > header > tabs > tab:checked {
+    box-shadow: inset 0 -2px #ffffff;
+}
+
+check, radio {
+    background-color: #060606;
+    background-image: none;
+    border-color: #71717a;
+    box-shadow: none;
+}
+
+check:checked, radio:checked, check:indeterminate, radio:indeterminate {
+    background-color: #f5f5f5;
+    background-image: none;
+    border-color: #f5f5f5;
+    color: #060606;
+}
+
+switch:checked, progressbar progress, scale highlight, levelbar block.filled {
+    background-color: #a1a1aa;
+    background-image: none;
+    border-color: #a1a1aa;
+}
+
+paned > separator {
+    background-color: transparent;
+    background-image: image(#1f1f1f);
 }

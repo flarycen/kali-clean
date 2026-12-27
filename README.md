@@ -14,7 +14,7 @@ cd kali-clean
 
 Pick a wallpaper, wait for **Done**, reboot and choose **i3** at the login screen. To update later: `git pull && ./install.sh`.
 
-The installer never removes packages, backs up every dotfile it replaces, and changes no system settings apart from zsh as your login shell and the `docker` group (for BloodHound CE).
+The installer never removes packages. On the system itself it only makes zsh your login shell, adds you to the `docker` group (for BloodHound CE) and unpacks `/usr/share/wordlists/rockyou.txt`. Every dotfile it replaces is backed up in `~/.local/state/kali-clean/backups`, and your old desktop stays in the session menu of the login screen.
 
 On a Windows host running VMware, run this once in PowerShell so Ctrl+E (power off), Ctrl+R (reset) and Ctrl+Z (suspend) can't hit the VM when it doesn't have the keyboard. It sits in the tray and starts at login; inside the VM the keys keep working:
 
@@ -25,27 +25,32 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\vmware-hotkey-guar
 
 ## Shortcuts
 
+`Mod` is the Windows (Super) key.
+
 | Keys | |
 | --- | --- |
 | `Mod+Enter` | terminal, in the folder of the focused terminal |
 | `Mod+d` | launcher |
 | `Mod+Shift+F` | Firefox with FoxyProxy (Burp `:8080`, SOCKS `:9050` / `:1080`) |
 | `Mod+Shift+N` | file manager |
-| `Print` / `Mod+Shift+P` | screenshot to `~/Pictures/Screenshots` |
+| `Print` / `Mod+Shift+P` | screenshot: select an area, `Ctrl+S` saves it to `~/Pictures/Screenshots`, `Ctrl+C` copies it |
 | `Mod+Shift+B` | wallpaper |
 | `Mod+Shift+X` | lock |
 | `Mod+Shift+Q` | close window |
-| `Mod+1` … `Mod+0` | workspaces |
+| `Mod+1` … `Mod+0` | workspaces; with `Shift` the window moves there |
+| `Mod+Shift+E` | log out |
 
-tmux keeps every stock `Ctrl-b` binding and adds `prefix + P` (log the pane to `~/logs/tmux`) and `prefix + Ctrl-s` / `prefix + Ctrl-r` (save / restore sessions). Selecting text with the mouse copies it, straight to the host clipboard too; in copy mode `Enter` or `y` does the same.
+tmux keeps every stock `Ctrl-b` binding and adds `prefix + Alt-Shift-P` (save everything in the pane to `~/logs/tmux`), `prefix + P` (log the pane from now on) and `prefix + Ctrl-s` / `prefix + Ctrl-r` (save / restore sessions). Selecting text with the mouse copies it, straight to the host clipboard too; in copy mode `Enter` or `y` does the same.
 
 | Command | |
 | --- | --- |
+| `export ip=10.0.20.10` | the target: `$ip` in every shell, and shown in the bar |
+| `serve windows` / `serve linux` | hand a target its files (winPEAS, potatoes, linpeas ...) over HTTP, with the download lines to paste |
 | `clocksync DC_IP` / `clocksync off` | keep the clock on the DC's time for Kerberos |
 | `bloodhound-cli install` | BloodHound CE on http://127.0.0.1:8888 |
 | `clear reverse history` | empty the command history (Ctrl+R) in every open shell |
 
-Tools are in `~/tools` (index in `~/tools/README.txt`), wordlists in `~/wordlists`; VPN files go in `~/vpn`.
+Tools run by typing their name, also as `name.py` where that is the usual spelling (`secretsdump.py`). VPN files go in `~/vpn`.
 
 ## Look
 

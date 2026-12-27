@@ -1,7 +1,6 @@
 # i3 config file (v4)
-# kali-clean — i3
-# Pebl3-style: near-black, 1px square borders, small gaps, white focus border.
-# Mod = Super. No compositor: picom caused Thunar/GTK repaint corruption in VMware.
+# kali-clean — i3: near-black, 1px square borders, white on the focused window.
+# Mod = Super. No compositor on purpose: picom garbles Thunar in VMware.
 
 set $mod Mod4
 set $term /usr/bin/env bash ~/.config/i3/scripts/open-terminal-cwd.sh
@@ -13,26 +12,20 @@ font pango:JetBrains Mono 10
 default_border pixel 1
 default_floating_border pixel 1
 for_window [class=".*"] border pixel 1
-hide_edge_borders none
 gaps inner 4
 gaps outer 2
-smart_gaps off
-title_align left
 
 #                       border  bg      text    indicator child_border
 client.focused          #ffffff #0a0a0a #f5f5f5 #ffffff   #ffffff
-client.focused_inactive #1f1f1f #0a0a0a #71717a #1f1f1f   #1f1f1f
-client.unfocused        #1f1f1f #060606 #52525b #1f1f1f   #1f1f1f
+client.focused_inactive #3f3f46 #1f1f1f #ffffff #1f1f1f   #1f1f1f
+client.unfocused        #1f1f1f #060606 #a1a1aa #1f1f1f   #1f1f1f
 client.urgent           #ef4444 #7a2e2e #ffffff #ef4444   #ef4444
-client.placeholder      #1f1f1f #060606 #52525b #1f1f1f   #1f1f1f
 client.background       #060606
 
 # ---------------------------------------------------------------- behaviour
 focus_follows_mouse no
 mouse_warping none
 workspace_auto_back_and_forth yes
-popup_during_fullscreen smart
-focus_on_window_activation smart
 floating_modifier $mod
 
 # xct / Pebl3 directional keys (arrows work too).
@@ -50,7 +43,7 @@ bindsym $mod+Shift+b exec --no-startup-id /usr/bin/env bash ~/.config/i3/scripts
 bindsym $mod+Shift+p exec --no-startup-id flameshot gui
 bindsym Print exec --no-startup-id flameshot gui
 bindsym Shift+Print exec --no-startup-id flameshot full -p ~/Pictures/Screenshots
-bindsym $mod+Shift+x exec --no-startup-id /usr/bin/env bash ~/.config/i3/scripts/lock.sh
+bindsym $mod+Shift+x exec --no-startup-id i3lock -c 060606 -e -f
 
 # ---------------------------------------------------------------- windows
 bindsym $mod+Shift+q kill
@@ -87,38 +80,27 @@ bindsym $mod+Shift+minus move scratchpad
 bindsym $mod+minus scratchpad show
 
 # ---------------------------------------------------------------- workspaces
-set $ws1 1
-set $ws2 2
-set $ws3 3
-set $ws4 4
-set $ws5 5
-set $ws6 6
-set $ws7 7
-set $ws8 8
-set $ws9 9
-set $ws10 10
+bindsym $mod+1 workspace number 1
+bindsym $mod+2 workspace number 2
+bindsym $mod+3 workspace number 3
+bindsym $mod+4 workspace number 4
+bindsym $mod+5 workspace number 5
+bindsym $mod+6 workspace number 6
+bindsym $mod+7 workspace number 7
+bindsym $mod+8 workspace number 8
+bindsym $mod+9 workspace number 9
+bindsym $mod+0 workspace number 10
 
-bindsym $mod+1 workspace number $ws1
-bindsym $mod+2 workspace number $ws2
-bindsym $mod+3 workspace number $ws3
-bindsym $mod+4 workspace number $ws4
-bindsym $mod+5 workspace number $ws5
-bindsym $mod+6 workspace number $ws6
-bindsym $mod+7 workspace number $ws7
-bindsym $mod+8 workspace number $ws8
-bindsym $mod+9 workspace number $ws9
-bindsym $mod+0 workspace number $ws10
-
-bindsym $mod+Shift+1 move container to workspace number $ws1
-bindsym $mod+Shift+2 move container to workspace number $ws2
-bindsym $mod+Shift+3 move container to workspace number $ws3
-bindsym $mod+Shift+4 move container to workspace number $ws4
-bindsym $mod+Shift+5 move container to workspace number $ws5
-bindsym $mod+Shift+6 move container to workspace number $ws6
-bindsym $mod+Shift+7 move container to workspace number $ws7
-bindsym $mod+Shift+8 move container to workspace number $ws8
-bindsym $mod+Shift+9 move container to workspace number $ws9
-bindsym $mod+Shift+0 move container to workspace number $ws10
+bindsym $mod+Shift+1 move container to workspace number 1
+bindsym $mod+Shift+2 move container to workspace number 2
+bindsym $mod+Shift+3 move container to workspace number 3
+bindsym $mod+Shift+4 move container to workspace number 4
+bindsym $mod+Shift+5 move container to workspace number 5
+bindsym $mod+Shift+6 move container to workspace number 6
+bindsym $mod+Shift+7 move container to workspace number 7
+bindsym $mod+Shift+8 move container to workspace number 8
+bindsym $mod+Shift+9 move container to workspace number 9
+bindsym $mod+Shift+0 move container to workspace number 10
 
 # ---------------------------------------------------------------- resize
 set $mode_resize resize  j/k/l/; or arrows  ·  Enter/Esc to finish
@@ -139,7 +121,7 @@ bindsym $mod+r mode "$mode_resize"
 # ---------------------------------------------------------------- session
 bindsym $mod+Shift+c reload
 bindsym $mod+Shift+r restart
-bindsym $mod+Shift+e exec --no-startup-id i3-nagbar -t warning -m 'Exit i3 and end this session?' -B 'Exit' 'i3-msg exit'
+bindsym $mod+Shift+e exec --no-startup-id printf 'Stay\nLog out\n' | rofi -dmenu -i -no-custom -no-show-icons -p 'end this session?' | grep -qx 'Log out' && i3-msg exit
 
 # ---------------------------------------------------------------- media keys
 bindsym XF86AudioRaiseVolume exec --no-startup-id pactl set-sink-volume @DEFAULT_SINK@ +5%
@@ -159,43 +141,33 @@ for_window [class="^(Pavucontrol|Nm-connection-editor|Lxappearance|Arandr|Bluema
 
 # ---------------------------------------------------------------- startup
 exec_always --no-startup-id /usr/bin/env bash ~/.config/i3/scripts/set-wallpaper.sh
-# Never blank the screen in the middle of a long scan or an exam session.
+# Never blank the screen.
 exec --no-startup-id xset s off -dpms
 exec --no-startup-id sh -c 'pkill -x dunst 2>/dev/null; exec dunst'
 exec --no-startup-id nm-applet
 exec --no-startup-id sh -c 'command -v lxpolkit >/dev/null 2>&1 && exec lxpolkit'
-# VMware host/guest clipboard + drag/drop; plain i3 does not start it.
+# Clipboard and drag/drop between VMware and its host; plain i3 does not start it.
 exec --no-startup-id sh -c 'command -v vmware-user-suid-wrapper >/dev/null 2>&1 && exec vmware-user-suid-wrapper'
-# VMware dynamic resolution: follow the window size ("Autofit Guest"). Kali's X
-# driver leaves that to the desktop and i3 does not do it. One instance per
-# display, so reloads are safe; it exits at once outside a VM.
+# Follow the size of the VMware window. It ends by itself outside a VM.
 exec_always --no-startup-id exec /usr/bin/env python3 ~/.config/i3/scripts/vm-autofit.py
-# Hide an idle pointer so it never lands in a screenshot.
+# Hide an idle pointer.
 exec --no-startup-id unclutter -idle 2 -root
-exec --no-startup-id xsetroot -cursor_name left_ptr
 
 # ---------------------------------------------------------------- bar
 bar {
     position top
-    mode dock
     height 28
-    workspace_buttons yes
-    strip_workspace_numbers yes
     workspace_min_width 28
-    binding_mode_indicator yes
-    tray_output primary
     tray_padding 4
-    font pango:JetBrains Mono 10
     status_command /usr/bin/python3 ~/.config/i3/status.py
 
     colors {
         background #0a0a0a
         statusline #a1a1aa
-        separator  #1f1f1f
         #                  border  bg      text
         focused_workspace  #3f3f46 #1f1f1f #ffffff
         active_workspace   #1f1f1f #0a0a0a #a1a1aa
-        inactive_workspace #0a0a0a #0a0a0a #71717a
+        inactive_workspace #0a0a0a #0a0a0a #a1a1aa
         urgent_workspace   #ef4444 #7a2e2e #ffffff
         binding_mode       #ef4444 #7a2e2e #ffffff
     }

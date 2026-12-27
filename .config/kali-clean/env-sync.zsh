@@ -10,6 +10,7 @@
 # actually changed, so the prompt stays instant.
 
 [[ -o interactive ]] || return 0
+[[ -O $HOME ]] || return 0        # sudo -E zsh: root must not take over your session.env
 
 _KC_ENV_HELPER="$HOME/.config/kali-clean/env-sync.py"
 _KC_ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/kali-clean/session.env"
@@ -30,7 +31,7 @@ _kc_env_signature() {
     local name sig=''
     for name in ${(ok)parameters[(R)*export*]}; do
         case $name in
-            _|PWD|OLDPWD|SHLVL|COLUMNS|LINES) continue ;;
+            _|PWD|OLDPWD|SHLVL|COLUMNS|LINES|PS1) continue ;;
         esac
         sig+="${name}=${(P)name}"$'\0'
     done
@@ -95,11 +96,16 @@ persistedenv() {
     python3 "$_KC_ENV_HELPER" --shell-pid "$$" list
 }
 
-_kc_env_eval init
-_kc_env_remember
+# Start at the first prompt: what the rest of ~/.zshrc exports is not "after the shell started".
+_kc_env_start() {
+    add-zsh-hook -d precmd _kc_env_start
+    _kc_env_eval init
+    _kc_env_remember
+    add-zsh-hook precmd _kc_env_sync
+    add-zle-hook-widget line-finish _kc_env_sync
+}
 
 # precmd publishes changes after each command; line-finish imports changes
 # from other panes right before the next command runs (so $ip expands right).
 autoload -Uz add-zsh-hook add-zle-hook-widget
-add-zsh-hook precmd _kc_env_sync
-add-zle-hook-widget line-finish _kc_env_sync
+add-zsh-hook precmd _kc_env_start

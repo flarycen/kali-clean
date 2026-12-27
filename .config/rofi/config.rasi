@@ -1,6 +1,4 @@
-/* kali-clean — Rofi (Mod+d)
- * Pebl3 "contour" styling: near-black box, grayscale list, the selected row
- * gets a white edge marker. Fully opaque. */
+/* kali-clean — Rofi (Mod+d): near-black, the selected row has a white edge. */
 
 configuration {
     modi: "drun,run,window";
@@ -23,8 +21,7 @@ configuration {
     ground:       #060606;
     surface:      #0a0a0a;
     hairline:     #1f1f1f;
-    text-dim:     #52525b;
-    text-label:   #71717a;
+    text-dim:     #71717a;
     text-2nd:     #a1a1aa;
     text-primary: #f5f5f5;
     focus:        #ffffff;
@@ -58,7 +55,7 @@ inputbar {
 }
 
 prompt {
-    text-color: @text-label;
+    text-color: @text-2nd;
 }
 
 entry {

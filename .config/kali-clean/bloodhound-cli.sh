@@ -1,17 +1,9 @@
 #!/usr/bin/env bash
-# kali-clean: SpecterOps' bloodhound-cli (BloodHound CE in Docker) with the
-# Docker plumbing handled for you.
-#
-#  * Kali keeps network services off until you need them, Docker included, so
-#    commands that use containers start it first (sudo systemctl start docker).
-#    It is not enabled at boot.
-#  * install.sh adds you to the docker group, which a login session only picks
-#    up after you log out and back in. Until then this runs through `sg docker`.
-#  * Ports (~/.config/bloodhound/.env, written by install.sh): BloodHound UI on
-#    127.0.0.1:8888, so 8080 stays free for Burp; neo4j on 7475/7688, so it does
-#    not clash with Kali's own bloodhound package (neo4j on 7474/7687).
-#
-# The real binary is ~/.local/share/kali-clean/bin/bloodhound-cli.
+# bloodhound-cli (BloodHound CE in Docker) with the Docker part taken care of: Docker is
+# started when a command needs it (Kali leaves it off), and until your next login the
+# docker group you were just added to is used through `sg`.
+# The web interface is on http://127.0.0.1:8888 (~/.config/bloodhound/.env), because 8080
+# is Burp's.
 set -u
 
 home="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"

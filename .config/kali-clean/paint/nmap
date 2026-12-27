@@ -19,8 +19,8 @@ colours=unchanged,bold white,dark,bold green,unchanged
 regexp=^(\d+)/(tcp|udp|sctp)\s+(open\|filtered|filtered|unfiltered)\s+(\S+)
 colours=unchanged,bold white,dark,yellow,unchanged
 -
-regexp=^(\d+)/(tcp|udp|sctp)\s+(closed\|filtered|closed)\s+(\S+)
-colours=unchanged,dark,dark,red,dark
+regexp=^(\d+/(?:tcp|udp|sctp))\s+(closed\|filtered|closed)\s+(\S+)
+colours=unchanged,dark,red,dark
 -
 regexp=^Discovered open port (\S+)
 colours=unchanged,bold green

@@ -1,44 +1,19 @@
 #!/usr/bin/env bash
-# Mod+Shift+B: pick a wallpaper from ~/.wallpaper (your own images appear too).
-set -Eeuo pipefail
+# Mod+Shift+B: pick a wallpaper from ~/.wallpaper; your own images there are listed too.
+dir="$HOME/.wallpaper"
+mapfile -t files < <(find "$dir" -maxdepth 1 -type f -regextype egrep \
+    -iregex '.*\.(png|jpe?g|webp)' -printf '%f\n' | sort)
+current="$(readlink -- "$dir/current")"
+current="${current##*/}"
 
-wall_dir="$HOME/.wallpaper"
-setter="$HOME/.config/i3/scripts/set-wallpaper.sh"
-[[ -d "$wall_dir" ]] || exit 0
-command -v rofi >/dev/null 2>&1 || exit 0
-
-label_for() {
-    case "$1" in
-        contour.png) printf 'Contour   dark topographic lines (default)' ;;
-        black.png)   printf 'Black     solid near-black' ;;
-        dots.png)    printf 'Dots      faint dot grid' ;;
-        grid.png)    printf 'Grid      fine line grid' ;;
-        grain.png)   printf 'Grain     subtle film grain' ;;
-        *)           printf '%s' "$1" ;;
-    esac
-}
-
-current="$(basename -- "$(readlink -f -- "$wall_dir/current" 2>/dev/null || true)")"
-
-mapfile -t files < <(find "$wall_dir" -maxdepth 1 -type f \
-    \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) \
-    -printf '%f\n' | sort)
-((${#files[@]})) || exit 0
-
+row=0
 menu=''
-for file in "${files[@]}"; do
-    mark=' '
-    [[ "$file" == "$current" ]] && mark='*'
-    menu+="$mark $file  ::  $(label_for "$file")"$'\n'
+for i in "${!files[@]}"; do
+    [[ "${files[i]}" == "$current" ]] && row=$i
+    menu+="${files[i]%.*}"$'\n'
 done
-
-selection="$(printf '%s' "$menu" | rofi -dmenu -i -p 'wallpaper' -no-custom || true)"
-[[ -n "$selection" ]] || exit 0
-
-file="${selection:2}"
-file="${file%%  ::  *}"
-[[ -n "$file" && "$file" != */* && -f "$wall_dir/$file" ]] || exit 1
-
-ln -sfn -- "$file" "$wall_dir/current"
-/usr/bin/env bash "$setter"
-command -v notify-send >/dev/null 2>&1 && notify-send -a kali-clean 'Wallpaper' "$(label_for "$file")" >/dev/null 2>&1 || true
+# rofi answers with the row number; it starts on the wallpaper you have.
+pick="$(printf '%s' "$menu" | rofi -dmenu -i -no-custom -no-show-icons -p wallpaper -format i -selected-row "$row")"
+[[ -n "$pick" ]] || exit 0
+ln -sfn -- "${files[pick]}" "$dir/current"
+exec bash "${BASH_SOURCE[0]%/*}/set-wallpaper.sh"

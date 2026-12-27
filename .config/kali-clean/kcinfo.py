@@ -140,7 +140,7 @@ def copy(which: str) -> int:
 
 
 def tmux_fragment() -> str:
-    dim, val, sep = "#[fg=#71717a]", "#[fg=#ffffff]", "#[fg=#3f3f46]"
+    dim, val, sep = "#[fg=#a1a1aa]", "#[fg=#ffffff]", "#[fg=#3f3f46]"
     parts = []
     target = target_ip()
     if target:

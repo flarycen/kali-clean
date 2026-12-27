@@ -27,7 +27,7 @@ export LESS='-R -F -X -i'
 export GROFF_NO_SGR=1
 export LESS_TERMCAP_md=$'\e[1;97m' LESS_TERMCAP_me=$'\e[0m'
 export LESS_TERMCAP_us=$'\e[4;37m' LESS_TERMCAP_ue=$'\e[0m'
-export LESS_TERMCAP_so=$'\e[30;47m' LESS_TERMCAP_se=$'\e[0m'
+export LESS_TERMCAP_so=$'\e[7m' LESS_TERMCAP_se=$'\e[0m'
 export LESS_TERMCAP_mb=$'\e[1;31m'
 
 # Docker-compatible clients (bloodhound-cli etc.) can use a rootless Podman socket.
@@ -53,7 +53,7 @@ setopt HIST_REDUCE_BLANKS HIST_VERIFY HIST_EXPIRE_DUPS_FIRST
 
 # ------------------------------------------------------------------ options
 setopt AUTO_CD AUTO_PUSHD PUSHD_IGNORE_DUPS PUSHD_SILENT INTERACTIVE_COMMENTS
-setopt PROMPT_SUBST NO_BEEP
+setopt NO_BEEP
 # URLs and arguments often contain ? [ ] *; never abort on an unmatched glob.
 unsetopt NOMATCH
 WORDCHARS=${WORDCHARS//\/}
@@ -61,7 +61,9 @@ WORDCHARS=${WORDCHARS//\/}
 # ------------------------------------------------------------------ completion
 _kc_cache="${XDG_CACHE_HOME:-$HOME/.cache}/zsh"
 [[ -d "$_kc_cache" ]] || mkdir -p -- "$_kc_cache"
-(( $+commands[dircolors] )) && eval "$(dircolors -b)"
+# World-writable folders and SUID/SGID files in bright text, not in filled blocks.
+(( $+commands[dircolors] )) && eval "$(dircolors -b |
+    sed -E 's/\b(ow|tw)=[0-9;]+/\1=1;33/g; s/\b(su|sg)=[0-9;]+/\1=1;31/g; s/\bst=[0-9;]+/st=1;34/')"
 autoload -Uz compinit
 compinit -i -d "$_kc_cache/zcompdump-$ZSH_VERSION"
 zstyle ':completion:*' menu select
@@ -110,7 +112,7 @@ bindkey '\e\e' _kc_sudo_toggle
 # ------------------------------------------------------------------ plugins
 export FZF_DEFAULT_OPTS="--height=40% --layout=reverse \
 --color=bg:#060606,bg+:#1f1f1f,fg:#a1a1aa,fg+:#ffffff,hl:#ffffff,hl+:#ffffff \
---color=info:#71717a,prompt:#ffffff,pointer:#ffffff,marker:#ffffff,spinner:#71717a,header:#71717a,border:#1f1f1f"
+--color=info:#a1a1aa,prompt:#ffffff,pointer:#ffffff,marker:#ffffff,spinner:#a1a1aa,header:#a1a1aa,border:#1f1f1f"
 if (( $+commands[fzf] )); then
     if fzf --zsh >/dev/null 2>&1; then
         source <(fzf --zsh)
@@ -132,7 +134,7 @@ if [[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
     source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
     ZSH_HIGHLIGHT_HIGHLIGHTERS=(main)
     typeset -gA ZSH_HIGHLIGHT_STYLES
-    for _kc_style in default unknown-token reserved-word suffix-alias global-alias \
+    for _kc_style in default unknown-token reserved-word suffix-alias global-alias comment \
             commandseparator path_prefix globbing history-expansion command-substitution \
             command-substitution-delimiter process-substitution process-substitution-delimiter \
             back-quoted-argument back-quoted-argument-delimiter single-hyphen-option \
@@ -146,7 +148,6 @@ if [[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
             autodirectory path; do
         ZSH_HIGHLIGHT_STYLES[$_kc_style]=bold,underline
     done
-    ZSH_HIGHLIGHT_STYLES[comment]=fg=8
     unset _kc_style
 fi
 
@@ -158,41 +159,26 @@ fi
 # ------------------------------------------------------------------ prompt
 # recon ● sudo nmap 10.0.20.10 -p- -sVC
 # Just the folder you are in and a dot; the dot turns red when the last command failed.
-_kc_prompt_precmd() {
-    local ec=$? dot='%F{15}●%f'
-    (( ec )) && dot='%F{9}●%f'
-    PROMPT="%B%F{15}%1~%f%b %(!.%F{9}#%f.${dot}) "
-    RPROMPT=''
-}
+# (1000 is not a command's status but "clear reverse history" below, refreshing a prompt.)
+PROMPT='%B%F{15}%1~%f%b %(!.%F{9}#.%(?.%F{15}.%(1000?.%F{15}.%F{9}))●)%f '
+export VIRTUAL_ENV_DISABLE_PROMPT=1     # venv's activate leaves the prompt alone
 
+# The folder is the window title too, so tabbed and stacked windows can be told apart.
 autoload -Uz add-zsh-hook
-
-# ------------------------------------------------------------------ Mod+Enter cwd
-# i3's Mod+Enter reads this per-window cache to open a terminal in the same dir.
-_KC_CWD_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/kali-clean/cwd"
-[[ -d "$_KC_CWD_DIR" ]] || mkdir -p -- "$_KC_CWD_DIR"
-_kc_track_terminal_cwd() {
-    [[ -n "${DISPLAY:-}" ]] && (( $+commands[xdotool] )) || return 0
-    local wid
-    wid="$(xdotool getactivewindow 2>/dev/null)" || return 0
-    [[ $wid == <-> ]] || return 0
-    ln -sfn -- "$PWD" "$_KC_CWD_DIR/$wid" 2>/dev/null
-    return 0
-}
-add-zsh-hook chpwd _kc_track_terminal_cwd
-add-zsh-hook precmd _kc_track_terminal_cwd
+_kc_title() { [[ $TERM == (linux|dumb) ]] || print -Pn '\e]0;%1~\a' }
+add-zsh-hook precmd _kc_title
 
 # ------------------------------------------------------------------ clear reverse history
-# `clear reverse history` wipes the history Ctrl+R searches (the arrow keys and fzf use
-# it too): the history file, this shell, and every other open shell at its next
-# prompt. Plain `clear` still clears the screen.
+# `clear reverse history` empties the history behind Ctrl+R, the arrow keys and the grey
+# suggestions: the file, this shell and every other open one. Plain `clear` clears the screen.
 _KC_HIST_MARK="${XDG_CACHE_HOME:-$HOME/.cache}/kali-clean/history-cleared"
 _kc_hist_token=''
 [[ -r $_KC_HIST_MARK ]] && _kc_hist_token="$(<$_KC_HIST_MARK)"
 
 _kc_forget_history() {
     local size=$HISTSIZE
-    HISTSIZE=0          # empties the list this shell holds in memory
+    HISTSIZE=1                              # zsh always keeps the newest entry,
+    fc -R =(<<<'clear reverse history')     # so that becomes this command
     HISTSIZE=$size
 }
 
@@ -206,17 +192,26 @@ _kc_hist_sync() {
 }
 add-zsh-hook precmd _kc_hist_sync
 
+# USR1 comes from the shell that cleared it: an empty prompt starts anew, which runs the
+# hook above. A shell that is busy or has text typed gets there with its next prompt.
+TRAPUSR1() { zle && [[ -z $BUFFER ]] && return 1000; return 0 }
+
 clear() {
-    if [[ $# -eq 2 && $1 == reverse && $2 == history ]]; then
-        [[ -n $HISTFILE ]] && : >| "$HISTFILE"
-        _kc_forget_history
-        mkdir -p -- "${_KC_HIST_MARK:h}"
-        _kc_hist_token="$EPOCHSECONDS.$$.$RANDOM"
-        print -r -- "$_kc_hist_token" >| "$_KC_HIST_MARK"
-        print -r -- 'history cleared: Ctrl+R, the arrow keys and every open shell start empty'
-        return 0
+    if [[ "$*" != 'reverse history' ]]; then
+        command clear "$@"
+        return
     fi
-    command clear "$@"
+    local pid
+    [[ -n $HISTFILE ]] && : >| "$HISTFILE"
+    _kc_forget_history
+    mkdir -p -- "${_KC_HIST_MARK:h}"
+    _kc_hist_token="$EPOCHSECONDS.$$.$RANDOM"
+    print -r -- "$_kc_hist_token" >| "$_KC_HIST_MARK"
+    for pid in $(pgrep -u $UID -x zsh); do
+        # Only a shell that handles USR1; it would end any other.
+        [[ $pid != $$ ]] && grep -qs '^SigCgt:.*[2367abef]..$' /proc/$pid/status && kill -USR1 $pid
+    done
+    print -r -- 'history cleared, in every open shell'
 }
 
 # ------------------------------------------------------------------ persistent vars
@@ -244,74 +239,6 @@ _kc_info() { python3 "$HOME/.config/kali-clean/kcinfo.py" "$@" }
 
 vpnip()   { _kc_info vpn }
 copyvpn() { _kc_info copy vpn && print -r -- "copied $(_kc_info vpn)" }
-
-# target [IP]  set or show the target ($ip), shared with every shell and the bars.
-target() {
-    if (( $# )); then
-        export ip="$1"
-        print -r -- "ip=$ip"
-    else
-        print -r -- "${ip:-no target set (target 10.0.20.10)}"
-    fi
-}
-
-# hashcat takes the hashes first, then the wordlist. Swapped, it reads rockyou.txt as
-# 14 million broken hashes, so stop and print the fixed command instead.
-# `command hashcat ...` runs it exactly as typed.
-hashcat() {
-    # hashcat 8.0.0's options that take a value (-m 5600, --session NAME, ...)
-    local -a valued=(attack-mode backend-devices backend-devices-virtmulti backend-devices-virthost
-        backend-vector-width bypass-delay bypass-threshold benchmark-max benchmark-min bitmap-max
-        bitmap-min bridge-parameter{1..4} cache-path cpu-affinity custom-charset{1..8} debug-file
-        debug-mode encoding-from encoding-to generate-rules generate-rules-func-max
-        generate-rules-func-min generate-rules-func-sel generate-rules-seed hwmon-temp-abort
-        hash-recipe hash-type hook-threads increment-max increment-min induction-dir kernel-accel
-        kernel-loops kernel-threads limit lookup markov-hcstat2 markov-threshold
-        metal-compiler-runtime opencl-device-types outfile outfile-check-dir outfile-check-timer
-        outfile-format potfile-path remove-timer restore-file-path rule-left rule-right rules-file
-        runtime separator seperator session skip spin-damp status-timer stdin-count
-        stdin-timeout-abort workload-profile brain-client-features brain-server-timer brain-host
-        brain-port brain-password brain-session brain-session-whitelist encrypt-with-pubkey)
-    local -i i value=0 ended=0 first=0 second=0
-    local arg opt
-    # Find the first two arguments that are not options or option values.
-    for (( i = 1; i <= $#; i++ )); do
-        arg=$argv[i]
-        if (( value )); then value=0; continue; fi
-        if (( ! ended )) && [[ $arg == -?* ]]; then
-            case $arg in
-                --) ended=1 ;;
-                --*=*) ;;
-                --*) (( ${valued[(Ie)${arg#--}]} )) && value=1 ;;
-                *)  opt=${arg#-}    # -m 5600, -m5600, -Ow 3, -Ow3
-                    while [[ -n $opt ]]; do
-                        if [[ $opt[1] == [1-8DRTYadgjklmnoprstuw] ]]; then
-                            [[ -n $opt[2,-1] ]] || value=1
-                            break
-                        fi
-                        opt=$opt[2,-1]
-                    done ;;
-            esac
-            continue
-        fi
-        if (( ! first )); then first=i; else second=i; break; fi
-    done
-    # --stdout has no hashes: there the wordlist does come first.
-    if (( first && ! ${argv[(Ie)--stdout]} )) && [[ -f $argv[first] &&
-            ${argv[first]:A} == (*/wordlists/*|*/seclists/*|*/SecLists/*|*rockyou*) ]]; then
-        print -u2 -r -- "hashcat: $argv[first] is a wordlist, but the hashes come first. Did you mean:"
-        if (( second )); then
-            local -a fixed=("$@")
-            fixed[first]=$argv[second] fixed[second]=$argv[first]
-            print -u2 -r -- "  hashcat ${(j: :)${(q-)fixed[@]}}"
-        else
-            print -u2 -r -- '  hashcat -m MODE HASHFILE WORDLIST'
-        fi
-        print -u2 -r -- '(command hashcat ... runs it exactly as typed)'
-        return 2
-    fi
-    command hashcat "$@"
-}
 
 # sudo: also find kali-clean's ~/.local/bin commands (sudo ntlmrelayx.py, sudo smbserver.py).
 sudo() {
@@ -366,19 +293,21 @@ if (( $+commands[grcat] )); then
     }
 fi
 
-# serve [DIR] [PORT]  HTTP server + ready-to-paste download commands for the VPN IP.
+# serve [DIR] [PORT]  HTTP server with ready-to-paste download lines for the VPN IP.
+# serve windows, serve linux: the files kali-clean keeps for targets.
 serve() {
-    local dir="${1:-.}" port="${2:-8000}" host f n=0
-    [[ -d $dir ]] || { print -u2 "serve: not a directory: $dir"; return 1; }
+    local dir="${1:-.}" port="${2:-8000}" host f
+    [[ $dir == (windows|linux) && ! -d $dir ]] && dir="$HOME/.local/share/kali-clean/$dir"
+    [[ -d $dir ]] || { print -u2 -r -- "serve: not a directory: $dir"; return 1; }
     host="$(_kc_info vpn)"; host="${host:-127.0.0.1}"
-    print -P "%F{8}serving%f %B$dir%b %F{8}on%f %Bhttp://$host:$port/%b"
-    for f in "$dir"/*(N.); do
-        (( n++ < 12 )) || break
-        f="${f:t}"
-        print -r -- "  wget http://$host:$port/$f"
-        print -r -- "  iwr http://$host:$port/$f -OutFile $f"
+    for f in "$dir"/*(N-.[1,40]:t); do
+        case ${f:l} in
+            *.exe|*.dll|*.ps1|*.bat) print -r -- "  iwr http://$host:$port/$f -OutFile $f" ;;
+            *)                       print -r -- "  wget http://$host:$port/$f" ;;
+        esac
     done
-    (cd -- "$dir" && python3 -m http.server "$port")
+    print -r -- "serving ${dir/#$HOME/~} on http://$host:$port/ (Ctrl+C stops)"
+    (cd -- "$dir" && python3 -m http.server "$port" >/dev/null)     # the requests go to stderr
 }
 
 # addhost IP NAME...  append to /etc/hosts (asks for sudo), skips duplicates.
@@ -414,7 +343,3 @@ extract() {
         esac
     done
 }
-
-# ------------------------------------------------------------------ last
-# The prompt hook must run first so it sees the real exit status.
-precmd_functions=(_kc_prompt_precmd ${precmd_functions:#_kc_prompt_precmd})

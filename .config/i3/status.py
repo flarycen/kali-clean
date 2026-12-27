@@ -27,10 +27,10 @@ try:
 except Exception:  # pragma: no cover - keep the bar alive without the helper
     kcinfo = None
 
-LABEL = "#71717a"
+LABEL = "#a1a1aa"
 VALUE = "#f5f5f5"
 BRIGHT = "#ffffff"
-EMPTY = "#52525b"
+EMPTY = "#71717a"
 
 
 def cpu_totals() -> tuple[int, int]:
@@ -92,9 +92,11 @@ def make_blocks(cpu: CpuSampler) -> list[dict[str, Any]]:
     free = disk_free_gib()
     vpn = kcinfo.vpn_ip()[1] if kcinfo else ""
     target = kcinfo.target_ip() if kcinfo else ""
+    ram = f"{total:.1f}G"
     return [
-        block("cpu", "CPU", f"{cpu.sample()}%"),
-        block("memory", "RAM", f"{used:.1f}/{total:.1f}G"),
+        # Right-aligned numbers, so the bar does not move when one gets a digit more.
+        block("cpu", "CPU", f"{cpu.sample():2}%"),
+        block("memory", "RAM", f"{used:{len(ram) - 1}.1f}/{ram}"),
         block("disk", "DISK", f"{free:.0f}G free"),
         block("vpn", "VPN", vpn or "--", value_color=BRIGHT if vpn else EMPTY, bold=bool(vpn)),
         block("target", "TARGET", target or "--", value_color=BRIGHT if target else EMPTY, bold=bool(target)),
@@ -132,10 +134,11 @@ def run_stream() -> int:
     print("[", flush=True)
     first = True
     stdin_open = True
+    stdin = open(0, "rb", buffering=0, closefd=False)  # unbuffered, so select() sees every line
     while True:
         print(("" if first else ",") + json.dumps(safe_blocks(cpu), separators=(",", ":")), flush=True)
         first = False
-        deadline = time.monotonic() + 1.0
+        deadline = time.monotonic() + 1.02 - time.time() % 1.0  # just after each full second
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -144,17 +147,17 @@ def run_stream() -> int:
                 time.sleep(remaining)
                 break
             try:
-                ready, _, _ = select.select([sys.stdin], [], [], remaining)
+                ready, _, _ = select.select([stdin], [], [], remaining)
             except (OSError, ValueError):
                 stdin_open = False
                 continue
             if not ready:
                 break
-            line = sys.stdin.readline()
-            if line == "":
+            line = stdin.readline()
+            if not line:
                 stdin_open = False  # i3bar closed our stdin; keep printing
                 continue
-            handle_click(line)
+            handle_click(line.decode("utf-8", "replace"))
 
 
 def main() -> int:

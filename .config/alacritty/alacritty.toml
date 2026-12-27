@@ -1,8 +1,6 @@
 # kali-clean — Alacritty
-# Pebl3 near-black base, JetBrains Mono, ANSI colors tuned bright for black.
-# Bold text is drawn with the bright palette (bold white renders pure white).
-# (Live config reload is on by default; no [general] section keeps every
-#  Alacritty version from showing an "unused key" banner.)
+# Near-black, JetBrains Mono, colours made for black. Bold text uses the bright ones, so
+# bold white is pure white.
 
 [env]
 # xterm-256color is understood by every target you SSH into; "alacritty" is not.
@@ -69,7 +67,7 @@ foreground = "#f5f5f5"
 background = "#1f1f1f"
 
 [colors.normal]
-black   = "#27272a"
+black   = "#060606"
 red     = "#f87171"
 green   = "#4ade80"
 yellow  = "#facc15"
@@ -79,8 +77,8 @@ cyan    = "#22d3ee"
 white   = "#d4d4d8"
 
 [colors.bright]
-black   = "#71717a"
-red     = "#fca5a5"
+black   = "#8b8b95"
+red     = "#ef4444"
 green   = "#86efac"
 yellow  = "#fde047"
 blue    = "#93c5fd"
