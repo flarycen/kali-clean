@@ -796,22 +796,34 @@ install_firefox() {
 }
 
 # ============================================================== tool helpers
+# Commits in the clone DIR that did not come from its origin: yours.
+own_commits() {
+    local -a upstream=()
+    # Where an earlier version's update moved the clone to; that is upstream's too.
+    [[ ! -s "$1/.git/FETCH_HEAD" ]] || upstream=(FETCH_HEAD)
+    git -C "$1" rev-list --all HEAD --not --remotes "${upstream[@]}" 2>/dev/null || echo '?'
+}
+
 # git_get NAME OWNER/REPO — a shallow clone in src/NAME, or that clone brought up to
 # date. Offline, or with changes of yours in it, it stays as it is.
 git_get() {
     local dest="$SRC/$1" url="https://github.com/$2.git"
     export GIT_TERMINAL_PROMPT=0
-    if [[ -d "$dest/.git" ]]; then
-        if ! git -C "$dest" diff --quiet HEAD 2>/dev/null; then
+    if git -C "$dest" rev-parse -q --verify HEAD >/dev/null 2>&1 && [[ -d "$dest/.git" ]]; then
+        if ! git -C "$dest" diff --quiet HEAD 2>/dev/null || [[ -n "$(own_commits "$dest")" ]]; then
             warn "${dest/#$HOME/\~} has changes of yours, so it was not updated"
-        elif timeout --foreground 300 git -C "$dest" fetch -q --depth 1 origin HEAD >/dev/null 2>&1; then
-            git -C "$dest" reset -q --hard FETCH_HEAD >/dev/null 2>&1 || true
+        elif timeout --foreground 300 git -C "$dest" fetch -q --depth 1 origin \
+                +HEAD:refs/remotes/origin/latest >/dev/null 2>&1; then
+            git -C "$dest" reset -q --hard refs/remotes/origin/latest >/dev/null 2>&1 || true
         fi
         return 0
     fi
-    rm -rf -- "$dest"
-    if ! timeout --foreground 900 git clone -q --depth 1 -- "$url" "$dest" >/dev/null 2>&1; then
-        rm -rf -- "$dest"
+    # Moved into place when complete, so an interrupted one is simply made again.
+    rm -rf -- "$dest" "$dest.new"
+    if timeout --foreground 900 git clone -q --depth 1 -- "$url" "$dest.new" >/dev/null 2>&1; then
+        mv -- "$dest.new" "$dest"
+    else
+        rm -rf -- "$dest.new"
         warn "Could not download ${url%.git}; run ./install.sh again later"
     fi
 }
@@ -899,7 +911,11 @@ prune_commands() {
         line="$(sed -n 's/^exec \(.*\) "\$@"$/\1/p' -- "$f")"
         # shellcheck disable=SC2162  # without -r, read undoes printf %q
         IFS=' ' read -a cmd <<< "$line"
-        [[ "${cmd[-1]:-}" != /* || -e "${cmd[-1]}" ]] || rm -f -- "$f"
+        ((${#cmd[@]})) || continue
+        # Only where our programs are; anything else is a variation of yours.
+        case "${cmd[-1]}" in
+            /usr/*|"$HOME"/.local/*|"$HOME"/.config/*|"$HOME"/tools/*) [[ -e "${cmd[-1]}" ]] || rm -f -- "$f" ;;
+        esac
     done
 }
 
@@ -907,14 +923,18 @@ prune_commands() {
 # Earlier versions kept tools, wordlists and logs in ~/tools, ~/wordlists and ~/logs. Now
 # only ~/vpn is left. This takes away what the installer had put there, name by name, and
 # only once the new copies are all here. Everything else stays and is reported.
-readonly -a OLD_CLONES=(
-    tools/ad/{targetedKerberoast,PKINITtools,gMSADumper,PetitPotam,noPac,CVE-2021-1675,windapsearch}
-    tools/linux/{LinEnum,linux-smart-enumeration,linux-exploit-suggester,static-binaries}
-    tools/passwords/{username-anarchy,firefox_decrypt,mimipenguin} tools/web/XXEinjector
-    tools/windows/{SharpCollection,nc,Inveigh,DomainPasswordSpray,LAPSToolkit,PowerUpSQL}
-    tools/windows/{Invoke-TheHash,JAWS,SessionGopher,ADRecon,Invoke-DOSfuscation}
-    tools/pivot/{rpivot,ptunnel-ng,dnscat2-powershell} .tmux/plugins/{tmux-logging,tmux-resurrect}
-)
+old_clones() {      # FOLDER OWNER/REPO...
+    cat <<'EOF'
+tools/ad ShutdownRepo/targetedKerberoast dirkjanm/PKINITtools micahvandeusen/gMSADumper topotam/PetitPotam Ridter/noPac cube0x0/CVE-2021-1675 ropnop/windapsearch
+tools/linux rebootuser/LinEnum diego-treitos/linux-smart-enumeration The-Z-Labs/linux-exploit-suggester andrew-d/static-binaries
+tools/passwords urbanadventurer/username-anarchy unode/firefox_decrypt huntergregal/mimipenguin
+tools/web enjoiz/XXEinjector
+tools/windows Flangvik/SharpCollection int0x33/nc.exe Kevin-Robertson/Inveigh dafthack/DomainPasswordSpray leoloobeek/LAPSToolkit NetSPI/PowerUpSQL
+tools/windows Kevin-Robertson/Invoke-TheHash 411Hall/JAWS Arvanaghi/SessionGopher adrecon/ADRecon danielbohannon/Invoke-DOSfuscation
+tools/pivot klsecservices/rpivot utoni/ptunnel-ng lukebaggett/dnscat2-powershell
+.tmux/plugins tmux-plugins/tmux-logging tmux-plugins/tmux-resurrect
+EOF
+}
 readonly -a OLD_LINKS=(
     tools/windows/{kali-windows-resources,binaries,mimikatz,rubeus,PowerSploit,powercat,nishang}
     tools/windows/{sharphound,winpeas,sharp} tools/linux/{linpeas.sh,pspy}
@@ -933,56 +953,74 @@ readonly -a OLD_FILES=(
 readonly -a OLD_FOLDERS=(
     tools/windows/{potatoes,RunasCs}/.zip tools/windows/{potatoes,RunasCs,LaZagne,PrivescCheck}
     tools/windows/{kerbrute,PingCastle,Sysinternals} tools/pivot/SocksOverRDP
-    tools/{ad,linux,passwords,pivot,venvs,web,windows} tools wordlists logs/tmux logs
+    tools/{ad,linux,passwords,pivot,venvs,web,windows} wordlists logs/tmux logs
     .tmux/plugins .tmux
 )
 
-# A clone without a changed file, a file of yours or a commit of yours in it.
+# is_untouched_clone DIR OWNER/REPO — the clone the installer made, without a changed file, a
+# file, a commit or a worktree of yours. Anything git has to say about it counts as a no.
 is_untouched_clone() {
-    local -a upstream=()
-    [[ -d "$1/.git" && ! -L "$1" ]] || return 1
-    # Where an update moved the clone to; that commit is upstream's too.
-    [[ ! -s "$1/.git/FETCH_HEAD" ]] || upstream=(FETCH_HEAD)
-    [[ -z "$(git -C "$1" -c status.showUntrackedFiles=all status --porcelain --ignored -- . \
-            ':(exclude,glob)**/__pycache__/**' 2>/dev/null || echo '?')" ]] \
-        && [[ -z "$(git -C "$1" rev-list --all HEAD --not --remotes "${upstream[@]}" 2>/dev/null || echo '?')" ]]
+    [[ -d "$1/.git" && ! -L "$1" && -O "$1" && ! -e "$1/.git/worktrees" ]] \
+        && [[ "$(git -C "$1" config --get remote.origin.url 2>/dev/null)" == "https://github.com/$2.git" ]] \
+        && [[ -z "$(git -C "$1" -c status.showUntrackedFiles=all status --porcelain --ignored -- . \
+            ':(exclude,glob)**/__pycache__/**' 2>&1 || echo '?')" ]] \
+        && [[ -z "$(own_commits "$1")" ]]
 }
 
 tidy_home() {
-    local t="$HOME/tools" d kept=''
+    local t="$HOME/tools" d kept='' folder repo
+    local -a repos=()
     # Every one of those versions left its index here.
     [[ -f "$t/README.txt" && "$(head -n 1 -- "$t/README.txt")" == */tools*kali-clean* ]] || return 0
     for d in "${GITHUB_TOOLS[@]##*/}" tmux-logging tmux-resurrect; do
-        [[ -d "$SRC/$d/.git" ]] || { info 'The old tools folder stays until every new copy is here: run ./install.sh again later'; return 0; }
+        [[ -d "$SRC/$d/.git" ]] || repos+=("$d")
     done
+    pkinittools_ready || repos+=(PKINITtools)
+    if ((${#repos[@]})); then
+        info 'The old tools folder stays until every new copy is here: run ./install.sh again later'
+        return 0
+    fi
     info 'Clearing the folders earlier versions made in your home directory...'
-    for d in "${OLD_CLONES[@]}"; do
-        is_untouched_clone "$HOME/$d" || continue
-        # A tool that was once started with sudo left files of root in it.
-        rm -rf -- "${HOME:?}/$d" 2>/dev/null || sudo rm -rf -- "${HOME:?}/$d"
-    done
+    while IFS=' ' read -r folder d; do
+        IFS=' ' read -r -a repos <<< "$d"
+        for repo in "${repos[@]}"; do
+            d="$HOME/$folder/${repo#*/}"
+            d="${d%.exe}"
+            is_untouched_clone "$d" "$repo" || continue
+            # A tool that was once started with sudo left files of root in it.
+            rm -rf -- "$d" 2>/dev/null || sudo rm -rf -- "$d"
+        done
+    done < <(old_clones)
     for d in "${OLD_LINKS[@]}"; do
         [[ "$(readlink -- "$HOME/$d")" != @(/usr/share/*|"$t"/*) ]] || rm -f -- "$HOME/$d"
     done
-    for d in "${OLD_FILES[@]}"; do rm -f -- "$HOME/$d"; done
-    rm -f -- "$t"/windows/PingCastle/PingCastle_[0-9]*.zip "$t"/pivot/SocksOverRDP/SocksOverRDP*x{86,64}.zip
     rm -rf -- "$t"/venvs/{evil-winrm-py,pkinittools}
-    ! cmp -s -- "$HOME/wordlists/rockyou.txt" /usr/share/wordlists/rockyou.txt || rm -f -- "$HOME/wordlists/rockyou.txt"
-    # The first versions unpacked the whole Sysinternals Suite. What in there is yours cannot
-    # be told, so that folder and the index (you may have added notes) go to the backups.
-    if [[ -f "$t/windows/Sysinternals/Eula.txt" ]]; then
-        mkdir -p -- "$BACKUP_DIR/tools/windows"
-        mv -- "$t/windows/Sysinternals" "$BACKUP_DIR/tools/windows/"
+    d="$HOME/wordlists/rockyou.txt"
+    if [[ ! "$d" -ef /usr/share/wordlists/rockyou.txt ]] && cmp -s -- "$d" /usr/share/wordlists/rockyou.txt; then
+        rm -f -- "$d"
     fi
-    backup_path "$t/README.txt"
-    rm -f -- "$t/README.txt" "$HOME/.config/kali-clean/clipcheck.py"
+    # Downloads go to the backups, because one could be yours under the same name. The first
+    # versions unpacked the whole Sysinternals Suite; that folder moves as it is.
+    for d in "${OLD_FILES[@]}" "$t"/windows/PingCastle/PingCastle_[0-9]*.zip "$t"/pivot/SocksOverRDP/SocksOverRDP*.zip; do
+        d="${d#"$HOME"/}"
+        [[ "$d" != */Sysinternals/* || ! -f "$t/windows/Sysinternals/Eula.txt" ]] || d=tools/windows/Sysinternals
+        [[ -e "$HOME/$d" ]] || continue
+        mkdir -p -- "$BACKUP_DIR/${d%/*}"
+        mv -- "$HOME/$d" "$BACKUP_DIR/${d%/*}/"
+    done
+    rm -f -- "$HOME/.config/kali-clean/clipcheck.py"
     rm -rf -- "$HOME/.cache/kali-clean/cwd" "$MANAGED_BIN/dl" "$STATE_DIR/releases"
     # Only our own folders, and only when they are empty.
     for d in "${OLD_FOLDERS[@]}"; do
         [[ -L "$HOME/$d" ]] || rmdir -- "$HOME/$d" 2>/dev/null || true
     done
+    # The index goes last, to the backups too: you may have added notes to it.
+    mkdir -p -- "$BACKUP_DIR/tools"
+    mv -- "$t/README.txt" "$BACKUP_DIR/tools/"
+    [[ -L "$t" ]] || rmdir -- "$t" 2>/dev/null || true
+    info "What it had downloaded there is in ${BACKUP_DIR/#$HOME/\~}/tools"
     for d in tools wordlists; do
-        [[ ! -d "$HOME/$d" ]] || kept+="${kept:+ and }~/$d"
+        [[ ! -d "$HOME/$d" || -L "$HOME/$d" ]] || kept+="${kept:+ and }~/$d"
     done
     [[ -z "$kept" ]] || warn "Files of yours are still in $kept, which kali-clean no longer uses"
 }
@@ -1066,10 +1104,14 @@ EOF
 }
 
 # PKINITtools needs a newer oscrypto than Kali packages, so it gets its own environment.
+pkinittools_ready() {
+    "$VENVS/pkinittools/bin/python" -c 'import minikerberos, oscrypto, impacket' >/dev/null 2>&1
+}
+
 install_pkinittools() {
     local venv="$VENVS/pkinittools" name
     [[ -f "$SRC/PKINITtools/gettgtpkinit.py" ]] || return 0
-    if ! "$venv/bin/python" -c 'import minikerberos, oscrypto, impacket' >/dev/null 2>&1; then
+    if ! pkinittools_ready; then
         info 'PKINITtools: building its Python environment...'
         rm -rf -- "$venv"
         python3 -m venv "$venv"

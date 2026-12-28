@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3 -IS
 """paint.py TOOL [ARGS...] — run a tool with colour on the parts that matter.
 
 The tool keeps the terminal, so its keys, questions, Ctrl+C and Ctrl+Z work as without
@@ -7,7 +7,11 @@ paint/. Output that goes to a file or a pipe is not touched, and the exit status
 signal that ended the tool, is its own.
 """
 
-import fcntl
+import _signal      # signal's built-in half, there at once: Ctrl+C while this starts ends it quietly
+_signal.signal(_signal.SIGINT, _signal.SIG_DFL)
+_signal.pthread_sigmask(_signal.SIG_UNBLOCK, [_signal.SIGINT])
+
+import fcntl    # noqa: E402
 import os
 import pty
 import re
@@ -93,9 +97,13 @@ def main():
     command = sys.argv[1:]
     if not command:
         sys.exit(__doc__.strip())
+    tool = os.path.basename(command[0])
+    if sys.orig_argv[0] != tool:    # tmux names its window after this word: nmap, not python3
+        signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGINT])   # until it is set up again
+        os.execv(sys.executable, [tool, '-IS'] + sys.argv)
     try:
         size = fcntl.ioctl(1, termios.TIOCGWINSZ, b'\0' * 8)     # fails unless it is a terminal
-        rules = load(os.path.basename(command[0]))
+        rules = load(tool)
         master, slave = pty.openpty()
     except (OSError, re.error):
         os.execvp(command[0], command)
@@ -108,6 +116,8 @@ def main():
         signal.signal(number, lambda *_: None)
     pid = os.fork()
     if pid == 0:
+        if os.isatty(2) and os.fstat(2).st_rdev == os.fstat(1).st_rdev:
+            os.dup2(slave, 2)       # errors keep their place between the other lines
         os.dup2(slave, 1)
         try:
             os.execvp(command[0], command)
@@ -115,11 +125,15 @@ def main():
             os.write(2, ('%s: %s\n' % (command[0], error.strerror)).encode())
             os._exit(127)
     os.close(slave)
+    for number in (signal.SIGTERM, signal.SIGHUP):      # kill $! means the tool
+        signal.signal(number, lambda received, _: os.kill(pid, received))
     relay(master, os.pidfd_open(pid), rules)
     status = os.waitpid(pid, 0)[1]
     if os.WIFSIGNALED(status):      # end the same way, so that a loop around the tool ends too
-        signal.signal(os.WTERMSIG(status), signal.SIG_DFL)
-        os.kill(os.getpid(), os.WTERMSIG(status))
+        number = os.WTERMSIG(status)
+        if number != signal.SIGKILL:
+            signal.signal(number, signal.SIG_DFL)
+        os.kill(os.getpid(), number)
     sys.exit(os.waitstatus_to_exitcode(status))
 
 
